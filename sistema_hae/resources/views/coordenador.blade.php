@@ -17,7 +17,7 @@
         <article class="metric-card metric-card--warning"><span class="metric-card__label">Pendentes</span><strong class="metric-card__value">{{ $pendentes->count() }}</strong><span class="metric-card__detail">Novas submissões do curso</span></article>
         <article class="metric-card metric-card--attention"><span class="metric-card__label">Em diligência</span><strong class="metric-card__value">{{ $diligencia->count() }}</strong><span class="metric-card__detail">Em ajuste pelo professor</span></article>
         <article class="metric-card metric-card--info"><span class="metric-card__label">Em execução</span><strong class="metric-card__value">{{ $emExecucao->count() }}</strong><span class="metric-card__detail">Atividades aprovadas</span></article>
-        <article class="metric-card metric-card--success"><span class="metric-card__label">Para meu parecer</span><strong class="metric-card__value">{{ $haesRelator->count() }}</strong><span class="metric-card__detail">Atribuições como relator</span></article>
+        <article class="metric-card metric-card--success"><span class="metric-card__label">Para meu parecer</span><strong class="metric-card__value">{{ $haesRelator->where('parecer_emitido', false)->count() }}</strong><span class="metric-card__detail">de {{ $haesRelator->count() }} atribuições no semestre</span></article>
     </section>
 
     <section class="section">

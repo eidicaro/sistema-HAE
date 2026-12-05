@@ -24,9 +24,13 @@
         @endif
 
         <section class="form-section">
-            <div class="form-section__title"><span class="form-section__number">1</span><h3>Sobre o EDITAL DE HAE Nº 01/2026 – 2º SEMESTRE DE 2026</h3></div>
+            <div class="form-section__title"><span class="form-section__number">1</span><h3>Edital da HAE</h3></div>
             <div class="field">
-                <label for="edital">Sobre o EDITAL DE HAE Nº 01/2026 – 2º SEMESTRE DE 2026</label>
+                <label for="edital">{{ isset($hae) ? ($hae->edital_referencia ?? 'Aceite do edital da proposta') : ($semestreFormulario?->edital_referencia ?? 'Aceite do edital do semestre') }}</label>
+                @unless(isset($hae))
+                    <input type="hidden" name="semestre_exibido" value="{{ $semestreFormulario?->id }}">
+                    <input type="hidden" name="edital_exibido" value="{{ $semestreFormulario?->edital_referencia }}">
+                @endunless
                 <select id="edital" name="edital" required>
                     <option value="">Selecione uma opção</option>
                     <option value="1" {{ old('edital', isset($hae) && $hae->edital_aceito ? '1' : '') === '1' ? 'selected' : '' }}>Li e estou de acordo</option>
@@ -122,6 +126,6 @@
             <div class="field schedule-hours"><label for="horarios_hae">Horários da HAE</label><textarea id="horarios_hae" name="horarios_hae" placeholder="Ex.: Segundas e Quartas das 19h às 21h">{{ old('horarios_hae', $hae->horarios_hae ?? '') }}</textarea>@error('horarios_hae')<span class="field__error">{{ $message }}</span>@enderror</div>
         </section>
 
-        <div class="form-actions"><a href="{{ route('professor') }}" class="button button--secondary">Cancelar</a><button type="submit" class="button">{{ isset($hae) ? 'Salvar e reenviar' : 'Enviar proposta' }}</button></div>
+        <div class="form-actions"><a href="{{ route('professor') }}" class="button button--secondary">Cancelar</a><button type="submit" class="button" @disabled(!$semestreFormulario || $nomes->isEmpty())>{{ isset($hae) ? 'Salvar e reenviar' : 'Enviar proposta' }}</button></div>
     </form>
 @endsection

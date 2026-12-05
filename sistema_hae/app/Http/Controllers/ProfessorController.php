@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -120,14 +121,19 @@ class ProfessorController extends Controller
     {
         $this->garantirProfessor($professor);
 
-        if ($professor->haes()->exists()) {
-            return back()->with(
-                'error',
-                'Não é possível excluir um professor que possui HAEs cadastradas.'
-            );
-        }
+        $excluido = DB::transaction(function () use ($professor) {
+            $conta = User::lockForUpdate()->findOrFail($professor->id);
+            $this->garantirProfessor($conta);
+            if ($conta->haes()->exists() || $conta->pareceres()->exists() || $conta->haesComoRelator()->exists()
+                || $conta->decisoes()->exists() || DB::table('relatorio_eventos')->where('user_id', $conta->id)->exists()) {
+                return false;
+            }
 
-        $professor->delete();
+            return $conta->delete();
+        }, 3);
+        if (! $excluido) {
+            return back()->with('error', 'O professor possui participação no histórico de HAEs e deve permanecer cadastrado.');
+        }
 
         return back()->with(
             'sucesso',

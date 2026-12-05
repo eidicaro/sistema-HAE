@@ -1,0 +1,253 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Haes;
+use App\Models\Parecer;
+use App\Models\Relatorio;
+use App\Models\Semestres;
+use App\Models\TipoHae;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Env;
+use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use Tests\TestCase;
+
+class AtualizacaoFinalTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $autor;
+
+    private User $direcao;
+
+    private Semestres $semestre;
+
+    private TipoHae $tipo;
+
+    private array $dados = ['titulo' => 'Conclusão', 'sumario' => 'Atividade concluída', 'resultados_texto' => 'Resultados'];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->autor = User::factory()->create(['role' => 'professor']);
+        $this->direcao = User::factory()->create(['role' => 'direcao']);
+        $this->semestre = Semestres::create(['nome' => '2026/2', 'data_inicio' => '2026-08-01', 'data_fim' => '2026-12-20', 'ativo' => true]);
+        $this->tipo = TipoHae::create(['nome' => 'Extensão', 'ativo' => true, 'limite' => 200]);
+    }
+
+    private function hae(string $estado = Haes::STATUS_EM_EXECUCAO): Haes
+    {
+        return Haes::create(['user_id' => $this->autor->id, 'semestre_id' => $this->semestre->id,
+            'tipo_hae_id' => $this->tipo->id, 'titulo' => 'Projeto', 'resumo' => 'Síntese',
+            'justificativa' => 'Motivo', 'carga_horaria' => 4, 'edital_aceito' => true,
+            'curso' => Haes::CURSOS[0], 'status' => $estado]);
+    }
+
+    private function relatorio(Haes $hae, string $status): Relatorio
+    {
+        return $hae->relatorios()->create($this->dados + ['status' => $status]);
+    }
+
+    private function conferirHoras(): void
+    {
+        $total = Haes::totaisCarga()->first();
+        $this->assertEquals(4, $total->reservadas);
+        $this->assertEquals(4, $total->comprometidas);
+    }
+
+    public function test_entrega_correcao_reenvio_e_aprovacao_preservam_horas_e_historico(): void
+    {
+        Storage::fake('local');
+        $hae = $this->hae();
+        $rota = route('relatorio.store', $hae);
+        $this->actingAs($this->autor)->get(route('relatorio.create', $hae))->assertOk();
+        $this->assertDatabaseCount('relatorios', 0);
+        $this->conferirHoras();
+        $this->post($rota, $this->dados + [
+            'resultados' => ['oficinas' => ['previsto' => 2, 'realizado' => 3]],
+            'arquivo_principal' => UploadedFile::fake()->createWithContent('entrega.pdf', "%PDF-1.4\n%%EOF"),
+        ])->assertSessionHasNoErrors();
+        $rel = $hae->fresh()->relatorio;
+        $arquivo = $rel->arquivos()->firstOrFail();
+        Storage::disk('local')->assertExists($arquivo->caminho);
+        $this->assertSame('relatorio_enviado', $hae->fresh()->status);
+        $this->conferirHoras();
+        $this->post($rota, $this->dados)->assertStatus(422);
+        $this->actingAs($this->direcao)->post(route('relatorio.reprovar', $rel), ['orientacao' => 'Detalhar o resultado.'])->assertSessionHas('sucesso');
+        $this->post(route('relatorio.reprovar', $rel))->assertStatus(422);
+        $this->conferirHoras();
+        $this->actingAs($this->autor)->get(route('hae.show', $hae))->assertSee('Detalhar o resultado.')->assertSee('Correção solicitada');
+        $versao = $rel->eventos()->max('id');
+        $this->post($rota, $this->dados + ['versao' => $versao])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('relatorio_resultados', ['campo' => 'oficinas', 'realizado' => 3]);
+        $this->assertNull($arquivo->fresh()->deleted_at);
+        $this->conferirHoras();
+        $this->actingAs($this->direcao)->post(route('relatorio.aprovar', $rel), ['versao' => $versao])->assertSessionHasErrors('relatorio');
+        $this->post(route('relatorio.aprovar', $rel), ['versao' => $rel->eventos()->max('id')])->assertSessionHas('sucesso');
+        $this->assertSame('finalizada', $hae->fresh()->status);
+        $this->assertSame('Sim', $hae->fresh()->entregaFinal());
+        $this->assertSame(['envio', 'correcao', 'reenvio', 'aprovacao'], $rel->eventos()->pluck('acao')->all());
+        $this->assertDatabaseHas('relatorio_eventos', ['acao' => 'correcao', 'user_id' => $this->direcao->id, 'orientacao' => 'Detalhar o resultado.']);
+        $this->conferirHoras();
+    }
+
+    public function test_substituicao_explicita_arquiva_metadados_e_mantem_documento_fisico(): void
+    {
+        Storage::fake('local');
+        $hae = $this->hae();
+        $rel = $this->relatorio($hae, 'reprovado');
+        $antigo = $rel->arquivos()->create(['caminho' => 'relatorios/antigo.pdf', 'tipo' => 'principal']);
+        Storage::disk('local')->put($antigo->caminho, 'histórico');
+        $this->actingAs($this->autor)->post(route('relatorio.store', $hae), $this->dados + [
+            'arquivo_principal' => UploadedFile::fake()->createWithContent('novo.pdf', "%PDF-1.4\n%%EOF"),
+        ])->assertSessionHasNoErrors();
+        $this->assertSoftDeleted($antigo);
+        $this->assertCount(1, $rel->arquivos()->get());
+        Storage::disk('local')->assertExists($antigo->caminho);
+        $this->get(route('arquivo.download', $antigo))->assertNotFound();
+    }
+
+    public function test_falha_de_storage_e_rollback_nao_confirmam_envio_incompleto(): void
+    {
+        $hae = $this->hae();
+        $falha = \Mockery::mock(FilesystemAdapter::class);
+        $falha->shouldReceive('putFileAs')->once()->andReturn(false);
+        $falha->shouldReceive('delete')->once()->andReturn(true);
+        Storage::set('local', $falha);
+        $dados = $this->dados + ['arquivo_principal' => UploadedFile::fake()->createWithContent('novo.pdf', "%PDF-1.4\n%%EOF")];
+        $this->actingAs($this->autor)->post(route('relatorio.store', $hae), $dados)->assertSessionHasErrors('arquivos');
+        $this->assertDatabaseCount('relatorios', 0);
+        $this->assertSame('em_execucao', $hae->fresh()->status);
+
+        Storage::fake('local');
+        $this->post(route('relatorio.store', $hae), $dados + ['remover_arquivos' => [1234]])->assertSessionHasErrors('remover_arquivos');
+        Storage::disk('local')->assertDirectoryEmpty('relatorios');
+        $this->assertDatabaseCount('relatorio_eventos', 0);
+    }
+
+    public function test_diagnostico_e_conversao_idempotente_so_alteram_pares_inequivocos(): void
+    {
+        $legada = $this->hae();
+        $this->relatorio($legada, 'enviado');
+        $ambigua = $this->hae();
+        $antigo = $this->relatorio($ambigua, 'enviado');
+        $this->relatorio($ambigua, 'aprovado');
+        $this->relatorio($this->hae(), 'pendente');
+        $this->relatorio($this->hae('finalizada'), 'aprovado');
+        $this->relatorio($this->hae(), 'reprovado');
+        $this->hae('desconhecido');
+        $this->actingAs($this->direcao)->post(route('relatorio.aprovar', $antigo))->assertStatus(422);
+        $antes = Haes::totaisCarga()->first()->toArray();
+        $this->artisan('hae:diagnosticar --lote=1')->expectsOutputToContain('Alteradas: 0 | Pendências: 3')->assertSuccessful();
+        $this->assertDatabaseCount('relatorio_eventos', 0);
+        $this->artisan('hae:diagnosticar --aplicar --lote=2')->expectsOutputToContain('Alteradas: 1 | Pendências: 3')->assertSuccessful();
+        $this->artisan('hae:diagnosticar --aplicar')->expectsOutputToContain('Alteradas: 0')->assertSuccessful();
+        $this->assertSame('relatorio_enviado', $legada->fresh()->status);
+        $this->assertSame('em_execucao', $ambigua->fresh()->status);
+        $this->assertSame($antes, Haes::totaisCarga()->first()->toArray());
+        $this->assertDatabaseCount('relatorios', 6);
+        $this->assertDatabaseCount('relatorio_eventos', 1);
+    }
+
+    public function test_planilha_real_preserva_contrato_e_classifica_todos_os_pares(): void
+    {
+        $esperados = [];
+        foreach ([['pendente', null, 'Não se aplica'], ['com_diligencia', null, 'Não se aplica'], ['recusada', null, 'Não se aplica'],
+            ['em_execucao', null, 'Não'], ['em_execucao', 'reprovado', 'Sim'], ['em_execucao', 'enviado', 'Sim'],
+            ['relatorio_enviado', 'enviado', 'Sim'], ['finalizada', 'aprovado', 'Sim'], ['finalizada', null, 'A verificar'],
+            ['em_execucao', 'pendente', 'A verificar']] as [$haeStatus,$relStatus,$valor]) {
+            $hae = $this->hae($haeStatus);
+            $hae->update(['titulo' => '=Teste', 'resumo' => str_repeat('A', 33000)]);
+            if ($relStatus) {
+                $this->relatorio($hae, $relStatus);
+            }
+            $esperados[$hae->id] = $valor;
+        }
+        $resposta = $this->actingAs($this->direcao)->get(route('direcao.exportarcsv'))->assertDownload('relatorio_HAEs_2026-2.xlsx');
+        $livro = IOFactory::load($resposta->baseResponse->getFile()->getPathname());
+        $aba = $livro->getActiveSheet();
+        $this->assertSame('HAEs', $aba->getTitle());
+        $this->assertSame('A2', $aba->getFreezePane());
+        $this->assertSame('A1:Y11', $aba->getAutoFilter()->getRange());
+        $this->assertSame('Atualizado em', $aba->getCell('X1')->getValue());
+        $this->assertSame('Relatório final enviado?', $aba->getCell('Y1')->getValue());
+        for ($linha = 2; $linha <= 11; $linha++) {
+            $id = $aba->getCell("A$linha");
+            $this->assertSame('n', $id->getDataType());
+            $this->assertSame('s', $aba->getCell("K$linha")->getDataType());
+            $this->assertSame("'=Teste", $aba->getCell("K$linha")->getValue());
+            $this->assertStringEndsWith('Texto integral disponível na HAE.', $aba->getCell("M$linha")->getValue());
+            $this->assertSame($esperados[$id->getValue()], $aba->getCell("Y$linha")->getValue());
+        }
+        $livro->disconnectWorksheets();
+    }
+
+    public function test_historico_de_relator_ou_parecer_impede_exclusao(): void
+    {
+        $hae = $this->hae('pendente');
+        $relator = User::factory()->create(['role' => 'professor']);
+        $hae->relatores()->attach($relator);
+        $this->actingAs($this->direcao)->delete(route('direcao.professores.destroy', $relator))->assertSessionHas('error');
+        $this->actingAs($relator)->post(route('parecer.store', $hae), ['comentario' => 'Análise'])->assertSessionHas('sucesso');
+        $this->post(route('parecer.store', $hae), ['comentario' => 'Outra'])->assertSessionHas('erro');
+        $hae->relatores()->detach($relator);
+        $this->actingAs($this->direcao)->delete(route('direcao.professores.destroy', $relator))->assertSessionHas('error');
+        $this->assertSame(1, Parecer::count());
+        $this->assertNotNull($relator->fresh());
+    }
+
+    public function test_atribuicoes_nao_sobrescrevem_edicao_concorrente(): void
+    {
+        $hae = $this->hae('pendente');
+        $versao = $hae->versaoRelatores();
+        $this->actingAs($this->direcao)->post(route('direcao.relatores.update', $hae), ['versao_relatores' => $versao, 'relatores' => [$this->autor->id]])->assertSessionHas('sucesso');
+        $this->post(route('direcao.relatores.update', $hae), ['versao_relatores' => $versao, 'relatores' => []])->assertSessionHasErrors('relatores');
+        $this->assertTrue($hae->relatores()->whereKey($this->autor->id)->exists());
+    }
+
+    public function test_bootstrap_repetido_preserva_papel_e_senha_e_novas_credenciais_exigem_doze_caracteres(): void
+    {
+        $env = Env::getRepository();
+        $valores = ['SEED_DIRECAO_EMAIL' => $this->autor->email, 'SEED_DIRECAO_PASSWORD' => 'apenas-no-teste-123'];
+        $senha = $this->autor->password;
+        try {
+            foreach ($valores as $chave => $valor) {
+                $env->set($chave, $valor);
+            }
+            $this->seed(DatabaseSeeder::class);
+            $this->assertSame('professor', $this->autor->fresh()->role);
+            $this->assertSame($senha, $this->autor->fresh()->password);
+        } finally {
+            foreach (array_keys($valores) as $chave) {
+                $env->clear($chave);
+            }
+        }
+        $this->actingAs($this->direcao)->post(route('direcao.professores.store'), [
+            'name' => 'Professor', 'email' => 'novo@example.test', 'password' => '12345678901', 'password_confirmation' => '12345678901',
+        ])->assertSessionHasErrors('password');
+    }
+
+    public function test_diligencia_recusa_e_acesso_por_curso_ou_atribuicao(): void
+    {
+        $hae = $this->hae('pendente');
+        $coord = User::factory()->create(['role' => 'coordenador', 'curso' => Haes::CURSOS[0]]);
+        $outro = User::factory()->create(['role' => 'coordenador', 'curso' => Haes::CURSOS[1]]);
+        $this->actingAs($coord)->get(route('hae.show', $hae))->assertOk();
+        $this->actingAs($outro)->get(route('hae.show', $hae))->assertForbidden();
+        $hae->relatores()->attach($outro);
+        $this->get(route('hae.show', $hae))->assertOk();
+        $this->get(route('direcao.exportarcsv'))->assertForbidden();
+        $this->actingAs($this->direcao)->post(route('direcao.decisao', $hae), ['acao' => 'diligencia'])->assertSessionHasNoErrors();
+        $this->actingAs($this->autor)->put(route('hae.update', $hae), ['tipo_hae_id' => $this->tipo->id, 'edital' => 1,
+            'titulo' => 'Revista', 'curso' => Haes::CURSOS[0], 'carga_horaria' => 4, 'resumo' => 'Síntese', 'justificativa' => 'Justificativa'])->assertSessionHasNoErrors();
+        $this->assertSame('pendente', $hae->fresh()->status);
+        $this->actingAs($this->direcao)->post(route('direcao.decisao', $hae), ['acao' => 'recusada'])->assertSessionHasNoErrors();
+        $this->assertSame('recusada',$hae->fresh()->status);
+        $this->assertEquals(0,Haes::totaisCarga()->first()->reservadas);
+    }
+}

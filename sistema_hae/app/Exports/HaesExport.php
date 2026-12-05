@@ -10,6 +10,7 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Events\AfterSheet;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
@@ -30,7 +31,7 @@ class HaesExport implements FromCollection, WithColumnWidths, WithEvents, WithHe
      */
     public function collection()
     {
-        return Haes::with([
+        return Haes::comEntrega()->with([
             'user',
             'tipoHae',
             'subtipoHae',
@@ -72,6 +73,7 @@ class HaesExport implements FromCollection, WithColumnWidths, WithEvents, WithHe
             'Mês 5',
             'Criado em',
             'Atualizado em',
+            'Relatório final enviado?',
         ];
     }
 
@@ -104,7 +106,7 @@ class HaesExport implements FromCollection, WithColumnWidths, WithEvents, WithHe
                 $hae->subtipoHae?->nome ?? 'Não informado'
             ),
             $hae->edital_aceito ? 'Sim' : 'Não',
-            $this->formatarStatus($hae->status),
+            $hae->rotuloEtapa(),
             $this->formatarTexto($hae->titulo),
             $hae->carga_horaria !== null
                 ? $hae->carga_horaria.' h'
@@ -121,6 +123,7 @@ class HaesExport implements FromCollection, WithColumnWidths, WithEvents, WithHe
             $this->formatarTexto($hae->mes_5),
             optional($hae->created_at)->format('d/m/Y H:i'),
             optional($hae->updated_at)->format('d/m/Y H:i'),
+            $hae->entregaFinal(),
         ];
     }
 
@@ -163,6 +166,7 @@ class HaesExport implements FromCollection, WithColumnWidths, WithEvents, WithHe
 
             'W' => 20,  // Criado
             'X' => 20,  // Atualizado
+            'Y' => 22,
         ];
     }
 
@@ -171,8 +175,8 @@ class HaesExport implements FromCollection, WithColumnWidths, WithEvents, WithHe
      */
     public function styles(Worksheet $sheet)
     {
-        // Cabeçalho
-        $sheet->getStyle('A1:X1')->applyFromArray([
+        $ultima = Coordinate::stringFromColumnIndex(count($this->headings()));
+        $sheet->getStyle("A1:{$ultima}1")->applyFromArray([
             'font' => [
                 'bold' => true,
                 'color' => [
@@ -220,6 +224,7 @@ class HaesExport implements FromCollection, WithColumnWidths, WithEvents, WithHe
 
                 $sheet = $event->sheet->getDelegate();
 
+                $ultima = Coordinate::stringFromColumnIndex(count($this->headings()));
                 $highestRow = $sheet->getHighestRow();
 
                 /*
@@ -233,7 +238,7 @@ class HaesExport implements FromCollection, WithColumnWidths, WithEvents, WithHe
 
                 // Filtro automático
                 $sheet->setAutoFilter(
-                    'A1:X'.$highestRow
+                    "A1:{$ultima}{$highestRow}"
                 );
 
                 // Zoom
@@ -248,7 +253,7 @@ class HaesExport implements FromCollection, WithColumnWidths, WithEvents, WithHe
                 if ($highestRow >= 2) {
 
                     $sheet->getStyle(
-                        'A2:X'.$highestRow
+                        "A2:{$ultima}{$highestRow}"
                     )->applyFromArray([
 
                         'font' => [
@@ -289,7 +294,7 @@ class HaesExport implements FromCollection, WithColumnWidths, WithEvents, WithHe
                     // Linhas alternadas
                     if ($row % 2 === 0) {
                         $sheet->getStyle(
-                            "A{$row}:X{$row}"
+                            "A{$row}:{$ultima}{$row}"
                         )->applyFromArray([
                             'fill' => [
                                 'fillType' => Fill::FILL_SOLID,
@@ -312,21 +317,22 @@ class HaesExport implements FromCollection, WithColumnWidths, WithEvents, WithHe
 
                     $statusStyle = match ($status) {
 
-                        'Aprovado' => [
+                        'Finalizada' => [
                             'background' => 'DCFCE7',
                             'text' => '166534',
                         ],
 
-                        'Em análise' => [
+                        'Em análise', 'Em diligência', 'Correção solicitada' => [
                             'background' => 'FEF3C7',
                             'text' => '92400E',
                         ],
 
-                        'Reprovado' => [
+                        'Recusada', 'A verificar' => [
                             'background' => 'FEE2E2',
                             'text' => '991B1B',
                         ],
 
+                        'Relatório enviado', 'Em execução' => ['background' => 'DBEAFE', 'text' => '1E3A8A'],
                         default => [
                             'background' => 'E2E8F0',
                             'text' => '475569',
@@ -542,26 +548,14 @@ class HaesExport implements FromCollection, WithColumnWidths, WithEvents, WithHe
 
         $texto = trim($texto);
 
-        // Impede que conteúdo vindo do usuário seja interpretado como fórmula.
-        if (preg_match('/^[=+\-@]/u', $texto) === 1) {
-            return "'".$texto;
+        if (preg_match('/^[=+\\-@]/u', $texto) === 1) {
+            $texto = "'".$texto;
+        }
+        $aviso = ' […] Texto integral disponível na HAE.';
+        if (mb_strlen($texto) > 32767) {
+            return mb_substr($texto, 0, 32767 - mb_strlen($aviso)).$aviso;
         }
 
         return $texto;
-    }
-
-    /**
-     * Converte o status interno para uma apresentação amigável.
-     */
-    private function formatarStatus($status): string
-    {
-        return match ($status) {
-
-            'aprovado' => 'Aprovado',
-            'pendente' => 'Em análise',
-            'reprovado' => 'Reprovado',
-
-            default => ucfirst($status ?? 'Não informado')
-        };
     }
 }

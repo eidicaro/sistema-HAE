@@ -48,7 +48,13 @@ class DirecaoController extends Controller
             ],
         ]);
 
-        $hae->relatores()->sync($validated['relatores'] ?? []);
+        DB::transaction(function () use ($hae, $request, $validated) {
+            $atividade = Haes::lockForUpdate()->findOrFail($hae->id);
+            if ($request->input('versao_relatores') !== $atividade->versaoRelatores()) {
+                throw ValidationException::withMessages(['relatores' => 'As atribuições mudaram. Recarregue e revise a seleção.']);
+            }
+            $atividade->relatores()->sync($validated['relatores'] ?? []);
+        }, 3);
 
         Log::notice('Relatores de HAE atualizados', [
             'hae_id' => $hae->id,
@@ -86,7 +92,7 @@ class DirecaoController extends Controller
                 $tipo = TipoHae::whereKey($hae->tipo_hae_id)->lockForUpdate()->firstOrFail();
                 $totalUsado = Haes::where('tipo_hae_id', $tipo->id)
                     ->where('semestre_id', $hae->semestre_id)
-                    ->whereIn('status', [Haes::STATUS_EM_EXECUCAO, Haes::STATUS_FINALIZADA])
+                    ->whereIn('status', Haes::STATUS_COMPROMETIDOS)
                     ->sum('carga_horaria');
 
                 if (($totalUsado + $hae->carga_horaria) > $tipo->limite) {
@@ -123,11 +129,11 @@ class DirecaoController extends Controller
         $semestreAtivo = Semestres::where('ativo', true)->first();
 
         $haes = $semestreAtivo
-            ? Haes::with('user')->where('semestre_id', $semestreAtivo->id)->get()
+            ? Haes::comEntrega()->with('user:id,name')->where('semestre_id', $semestreAtivo->id)->get()
             : collect();
 
-        $finalizadas = $haes->where('status', Haes::STATUS_FINALIZADA);
-        $recusadas = $haes->where('status', Haes::STATUS_RECUSADA);
+        $finalizadas = $haes->filter(fn ($hae) => $hae->etapa() === Haes::STATUS_FINALIZADA);
+        $recusadas = $haes->filter(fn ($hae) => $hae->etapa() === Haes::STATUS_RECUSADA);
 
         return view('resultados-dir', compact('finalizadas', 'recusadas'));
     }

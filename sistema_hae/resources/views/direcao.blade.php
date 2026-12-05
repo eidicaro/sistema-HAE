@@ -31,6 +31,10 @@
         <article class="metric-card metric-card--success"><span class="metric-card__label">Finalizadas</span><strong class="metric-card__value">{{ $finalizadas->count() }}</strong><span class="metric-card__detail">Relatórios já aprovados</span></article>
     </section>
 
+    <section class="panel panel__body">
+        <a class="text-link" href="#etapa-relatorio_enviado">Avaliar relatórios enviados ({{ $enviados->count() }})</a>
+    </section>
+
     <section class="section" aria-labelledby="gestao-title">
         <div class="section-heading"><div><h2 id="gestao-title">Acesso rápido</h2><p>Cadastros e tarefas administrativas mais utilizadas.</p></div></div>
         <div class="management-grid">
@@ -62,16 +66,17 @@
             <div><h2 id="haes-title">Acompanhamento das HAEs</h2><p>Abra uma atividade para consultar pareceres, registrar decisões ou avaliar o relatório.</p></div>
             <div class="search-bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3a6.5 6.5 0 1 0 3.98 11.64L19.85 21 21 19.85l-6.36-6.37A6.5 6.5 0 0 0 9.5 3Zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z"/></svg><label for="pesquisaHae" class="sr-only">Pesquisar por título, professor ou curso</label><input type="search" id="pesquisaHae" placeholder="Pesquisar título, professor ou curso..." autocomplete="off"></div>
         </div>
+        <p role="status" id="resultadoBusca" hidden></p>
         @include('components.hae-board')
     </section>
 
     <section class="section" aria-labelledby="capacidade-title">
         <div class="section-heading">
-            <div><h2 id="capacidade-title">Capacidade de carga horária</h2><p>Horas aprovadas ou finalizadas por tipo no semestre atual.</p></div>
+            <div><h2 id="capacidade-title">Capacidade de carga horária</h2><p>A disponibilidade considera todas as propostas que reservam horas no semestre.</p></div>
             <a href="{{ route('direcao.tipos-hae.index') }}" class="button button--secondary button--small">Ajustar limites</a>
         </div>
         <div class="panel"><div class="table-wrap"><table class="data-table">
-            <thead><tr><th>Tipo de HAE</th><th>Utilização</th><th>Disponível</th></tr></thead>
+            <thead><tr><th>Tipo de HAE</th><th>Horas comprometidas</th><th>Horas reservadas</th><th>Disponível</th></tr></thead>
             <tbody>
                 @forelse($dadosLimites as $dado)
                     @php
@@ -81,10 +86,11 @@
                     <tr>
                         <td><strong>{{ $dado['tipo'] }}</strong></td>
                         <td class="capacity-cell"><div class="capacity-numbers"><span>{{ $dado['usado'] }}h utilizadas</span><span>{{ $dado['limite'] }}h totais</span></div><div class="progress" aria-label="{{ $percentual }}% utilizado"><span class="progress__bar {{ $classeBarra }}" style="width: {{ $percentual }}%"></span></div></td>
+                        <td>{{ $dado['reservadas'] }}h</td>
                         <td><span class="tag {{ $dado['restante'] <= 0 ? 'tag--danger' : 'tag--active' }}">{{ $dado['restante'] }}h restantes</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="3"><div class="empty-state"><p>Nenhum tipo ativo para exibir.</p></div></td></tr>
+                    <tr><td colspan="4"><div class="empty-state"><p>Nenhum tipo ativo para exibir.</p></div></td></tr>
                 @endforelse
             </tbody>
         </table></div></div>

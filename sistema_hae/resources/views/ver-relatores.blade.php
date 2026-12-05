@@ -29,6 +29,7 @@
                     </div>
                     <form method="POST" action="{{ route('direcao.relatores.update', $hae->id) }}">
                         @csrf
+                        <input type="hidden" name="versao_relatores" value="{{ $hae->versaoRelatores() }}">
                         <div class="field"><label for="relatores-{{ $hae->id }}">Relatores responsáveis</label><select id="relatores-{{ $hae->id }}" name="relatores[]" multiple size="5">
                             @foreach($usuarios as $user)<option value="{{ $user->id }}" {{ $hae->relatores->contains($user->id) ? 'selected' : '' }}>{{ $user->name }} · {{ $user->role === 'coordenador' ? 'Coordenação' : 'Professor' }}</option>@endforeach
                         </select></div>

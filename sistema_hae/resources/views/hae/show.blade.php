@@ -2,14 +2,7 @@
 
 @php
     $user = auth()->user();
-    $statusLabel = match($hae->status) {
-        'pendente' => 'Pendente',
-        'com_diligencia' => 'Em diligência',
-        'em_execucao' => 'Em execução',
-        'finalizada' => 'Finalizada',
-        'recusada' => 'Recusada',
-        default => $hae->status,
-    };
+    $statusLabel = $hae->rotuloEtapa();
     $usuarioEhRelator = $hae->relatores->contains($user->id);
     $usuarioEhCoordenador = $user->role === 'coordenador';
     $podeDarParecer = $usuarioEhRelator || $usuarioEhCoordenador;
@@ -32,7 +25,7 @@
             <section class="detail-hero">
                 <div class="detail-hero__top">
                     <div><h2>{{ $hae->titulo }}</h2><p class="detail-hero__type">{{ $hae->tipoHae->nome ?? 'Tipo não definido' }}@if($hae->subtipoHae) · {{ $hae->subtipoHae->nome }}@endif</p></div>
-                    <span class="status-pill status-pill--{{ $hae->status }}">{{ $statusLabel }}</span>
+                    <span class="status-pill status-pill--{{ $hae->etapa() }}">{{ $statusLabel }}</span>
                 </div>
                 <dl class="detail-meta">
                     <div><dt>Professor</dt><dd>{{ $hae->user->name }}</dd></div>
@@ -40,7 +33,8 @@
                     <div><dt>Carga horária</dt><dd>{{ $hae->carga_horaria }}h semanais</dd></div>
                     <div><dt>Semestre</dt><dd>{{ $hae->semestre->nome ?? 'Não informado' }}</dd></div>
                     <div><dt>Submetida em</dt><dd>{{ $hae->created_at->format('d/m/Y') }}</dd></div>
-                    <div><dt>Edital</dt><dd>{{ $hae->edital_aceito ? 'Aceito' : 'Não aceito' }}</dd></div>
+                    <div><dt>Relatório final enviado?</dt><dd>{{ $hae->entregaFinal() }}</dd></div>
+                    <div><dt>Edital</dt><dd>{{ $hae->edital_aceito ? 'Aceito' : 'Não aceito' }} {{ $hae->edital_referencia }}</dd></div>
                 </dl>
             </section>
 
@@ -94,7 +88,7 @@
 
             @if($relatorio)
                 <section class="content-block">
-                    <div class="section-heading" style="margin-bottom: 14px"><div><h3>Relatório do professor</h3><p>Situação: {{ ucfirst($relatorio->status) }}</p></div></div>
+                    <div class="section-heading" style="margin-bottom: 14px"><div><h3>Relatório do professor</h3><p>Situação: {{ $statusLabel }}</p></div></div>
                     <p><strong>{{ $relatorio->titulo }}</strong></p>
                     <div class="timeline" style="margin-top: 16px">
                         <article class="timeline-item"><div class="timeline-item__head"><strong>Sumário executivo</strong></div><p>{{ $relatorio->sumario }}</p></article>
@@ -102,6 +96,16 @@
                     </div>
                 </section>
 
+                @if($relatorio->eventos->isNotEmpty())
+                    <section class="content-block"><h3>Histórico do relatório</h3>
+                        @foreach($relatorio->eventos->reverse() as $evento)
+                            <article class="timeline-item"><strong>{{ $evento->rotulo() }}</strong>
+                                <small>{{ $evento->created_at->format('d/m/Y H:i') }} · {{ $evento->autor?->name ?? 'Reconciliação técnica' }}</small>
+                                @if($evento->orientacao)<p>{{ $evento->orientacao }}</p>@endif
+                            </article>
+                        @endforeach
+                    </section>
+                @endif
                 @include('relatorio.comparacao', ['relatorio' => $relatorio])
 
                 <section class="content-block">
@@ -128,13 +132,13 @@
                 <div class="panel__header"><h3>Próximas ações</h3></div>
                 <div class="panel__body">
                     <div class="decision-actions">
-                        @if($user->role === 'professor' && $hae->status === \App\Models\Haes::STATUS_DILIGENCIA)
+                        @if($user->role === 'professor' && $hae->user_id === $user->id && $hae->status === \App\Models\Haes::STATUS_DILIGENCIA)
                             <a href="{{ route('hae.edit', $hae->id) }}" class="button">Editar e reenviar</a>
                         @endif
-                        @if($user->role === 'professor' && $hae->user_id === $user->id && $hae->status === \App\Models\Haes::STATUS_EM_EXECUCAO && (!$relatorio || $relatorio->status === \App\Models\Relatorio::STATUS_RECUSADO))
-                            <a href="{{ route('relatorio.create', $hae->id) }}" class="button">Preencher relatório</a>
+                        @if($user->role === 'professor' && $hae->user_id === $user->id && $hae->aceitaRelatorio())
+                            <a href="{{ route('relatorio.create', $hae->id) }}" class="button">{{ $relatorio ? 'Corrigir e reenviar relatório' : 'Preencher relatório' }}</a>
                         @endif
-                        @if($user->role === 'professor' && $relatorio?->status === \App\Models\Relatorio::STATUS_ENVIADO)
+                        @if($user->role === 'professor' && $hae->etapa() === \App\Models\Haes::STATUS_RELATORIO_ENVIADO)
                             <p style="margin: 0; color: var(--ink-600)">Relatório enviado. Aguarde a avaliação da direção.</p>
                         @endif
                         @if(!($user->role === 'professor' && in_array($hae->status, [\App\Models\Haes::STATUS_DILIGENCIA, \App\Models\Haes::STATUS_EM_EXECUCAO])))
@@ -157,12 +161,12 @@
                 </section>
             @endif
 
-            @if($user->role === 'direcao' && $hae->status === 'em_execucao' && $relatorio?->status === 'enviado')
+            @if($user->role === 'direcao' && $hae->etapa() === 'relatorio_enviado')
                 <section class="panel">
                     <div class="panel__header"><h3>Avaliar relatório</h3></div>
                     <div class="panel__body"><div class="decision-actions">
-                        <form method="POST" action="{{ route('relatorio.aprovar', $relatorio->id) }}">@csrf<button class="button button--success" style="width: 100%">Aprovar relatório</button></form>
-                        <form method="POST" action="{{ route('relatorio.reprovar', $relatorio->id) }}">@csrf<button class="button button--secondary" style="width: 100%">Solicitar correção</button></form>
+                        <form method="POST" action="{{ route('relatorio.aprovar', $relatorio->id) }}">@csrf<input type="hidden" name="versao" value="{{ $relatorio->eventos->max('id') ?? 0 }}"><button class="button button--success" style="width: 100%">Aprovar relatório</button></form>
+                        <form method="POST" action="{{ route('relatorio.reprovar', $relatorio->id) }}">@csrf<input type="hidden" name="versao" value="{{ $relatorio->eventos->max('id') ?? 0 }}"><div class="field"><label for="orientacao">Orientação para correção (opcional)</label><textarea id="orientacao" name="orientacao" maxlength="10000">{{ old('orientacao') }}</textarea></div><button class="button button--secondary" style="width: 100%">Solicitar correção</button></form>
                     </div></div>
                 </section>
             @endif

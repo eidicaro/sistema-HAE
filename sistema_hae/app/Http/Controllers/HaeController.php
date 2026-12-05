@@ -7,6 +7,7 @@ use App\Models\Haes;
 use App\Models\Semestres;
 use App\Models\SubtipoHae;
 use App\Models\TipoHae;
+use App\Rules\TextoInstitucional;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,94 +22,52 @@ class HaeController extends Controller
     {
         $user = auth()->user();
         $semestreAtual = Semestres::where('ativo', true)->first();
-        $tipos = TipoHae::where('ativo', true)->orderBy('nome')->get();
+        $haes = collect();
+        $haesRelator = collect();
+        $dadosLimites = [];
+        if ($semestreAtual) {
+            $query = Haes::select('id', 'user_id', 'curso', 'titulo', 'status', 'created_at')
+                ->comEntrega()->with('user:id,name')->where('semestre_id', $semestreAtual->id)->latest();
+            if ($user->role === 'professor') {
+                $query->where('user_id', $user->id);
+            } elseif ($user->role === 'coordenador') {
+                $query->where('curso', $user->curso);
+            }
+            $haes = $query->get();
+            if ($user->role === 'direcao') {
+                $horas = Haes::totaisCarga()->where('semestre_id', $semestreAtual->id)->get()->keyBy('tipo_hae_id');
+                $dadosLimites = TipoHae::where('ativo', true)->orderBy('nome')->get()->map(function ($tipo) use ($horas) {
+                    $total = $horas->get($tipo->id);
 
-        $baseData = [
-            'pendentes' => collect(),
-            'diligencia' => collect(),
-            'finalizadas' => collect(),
-            'recusadas' => collect(),
-            'haesRelator' => collect(),
-            'emExecucao' => collect(),
-            'semestreAtual' => $semestreAtual,
-            'nomes' => $tipos,
-        ];
-
-        if (! $semestreAtual) {
-            return match ($user->role) {
-                'professor' => view('professor', $baseData)->with('erro', 'Nenhum semestre ativo.'),
-                'coordenador' => view('coordenador', $baseData)->with('erro', 'Nenhum semestre ativo.'),
-                default => view('direcao', array_merge($baseData, ['dadosLimites' => []]))
-                    ->with('erro', 'Nenhum semestre ativo.'),
-            };
+                    return ['tipo' => $tipo->nome, 'limite' => $tipo->limite, 'usado' => $total?->comprometidas ?? 0,
+                        'reservadas' => $total?->reservadas ?? 0, 'restante' => $tipo->limite - ($total?->reservadas ?? 0)];
+                });
+            } else {
+                $haesRelator = Haes::select('id', 'user_id', 'titulo', 'created_at')->with('user:id,name')
+                    ->whereHas('relatores', fn ($q) => $q->whereKey($user->id))
+                    ->withExists(['pareceres as parecer_emitido' => fn ($q) => $q->where('user_id', $user->id)])
+                    ->where('semestre_id', $semestreAtual->id)->latest()->get();
+            }
         }
+        $etapas = $haes->groupBy(fn (Haes $hae) => $hae->etapa());
 
-        $query = Haes::with(['user', 'relatores'])
-            ->where('semestre_id', $semestreAtual->id)
-            ->latest();
-
-        if ($user->role == 'professor') {
-            $query->where('user_id', $user->id);
-        } elseif ($user->role == 'coordenador') {
-            $query->where('curso', $user->curso);
-        }
-
-        $haes = $query->get();
-
-        $pendentes = $haes->where('status', 'pendente');
-        $diligencia = $haes->where('status', 'com_diligencia');
-        $emExecucao = $haes->where('status', 'em_execucao');
-        $finalizadas = $haes->where('status', 'finalizada');
-        $recusadas = $haes->where('status', 'recusada');
-
-        $haesRelator = Haes::with('user')
-            ->whereHas('relatores', fn ($q) => $q->where('user_id', $user->id))
-            ->where('semestre_id', $semestreAtual->id)
-            ->orderBy('created_at', 'desc')
-            ->get();
-
-        if ($user->role == 'direcao') {
-            $dadosLimites = $tipos->map(function ($tipo) use ($semestreAtual) {
-                $usado = Haes::where('tipo_hae_id', $tipo->id)
-                    ->whereIn('status', ['em_execucao', 'finalizada'])
-                    ->where('semestre_id', $semestreAtual->id)
-                    ->sum('carga_horaria');
-
-                return [
-                    'id' => $tipo->id,
-                    'tipo' => $tipo->nome,
-                    'limite' => $tipo->limite,
-                    'usado' => $usado,
-                    'restante' => $tipo->limite - $usado,
-                ];
-            })->values()->all();
-
-            return view('direcao', array_merge($baseData, compact(
-                'pendentes',
-                'diligencia',
-                'finalizadas',
-                'recusadas',
-                'haesRelator',
-                'emExecucao',
-                'dadosLimites'
-            )));
-        }
-
-        $view = $user->role == 'coordenador' ? 'coordenador' : 'professor';
-
-        return view($view, array_merge($baseData, compact(
-            'pendentes',
-            'diligencia',
-            'finalizadas',
-            'recusadas',
-            'haesRelator',
-            'emExecucao'
-        )));
+        return view($user->role, [
+            'semestreAtual' => $semestreAtual, 'dadosLimites' => $dadosLimites, 'haesRelator' => $haesRelator,
+            'pendentes' => $etapas->get(Haes::STATUS_PENDENTE, collect()),
+            'diligencia' => $etapas->get(Haes::STATUS_DILIGENCIA, collect()),
+            'emExecucao' => $etapas->get(Haes::STATUS_EM_EXECUCAO, collect()),
+            'enviados' => $etapas->get(Haes::STATUS_RELATORIO_ENVIADO, collect()),
+            'correcoes' => $etapas->get('correcao_solicitada', collect()),
+            'verificar' => $etapas->get('a_verificar', collect()),
+            'finalizadas' => $etapas->get(Haes::STATUS_FINALIZADA, collect()),
+            'recusadas' => $etapas->get(Haes::STATUS_RECUSADA, collect()),
+        ]);
     }
 
     public function create()
     {
         return view('formulario', [
+            'semestreFormulario' => Semestres::where('ativo', true)->first(),
             'nomes' => $this->tiposDisponiveis(),
             'cursos' => Haes::CURSOS,
         ]);
@@ -140,7 +99,12 @@ class HaeController extends Controller
 
             $this->validarLimite($tipo, $horasUsadas, $validated['carga_horaria']);
 
+            if ($request->has('semestre_exibido') && ((int) $request->input('semestre_exibido') !== $semestre->id
+                || $request->input('edital_exibido') !== $semestre->edital_referencia)) {
+                throw ValidationException::withMessages(['edital' => 'O período ou edital mudou. Reabra o formulário.']);
+            }
             Haes::create([
+                'edital_referencia' => $request->has('semestre_exibido') ? $semestre->edital_referencia : null,
                 'user_id' => auth()->id(),
                 'tipo_hae_id' => $validated['tipo_hae_id'],
                 'subtipo_hae_id' => $subtipo?->id,
@@ -168,11 +132,12 @@ class HaeController extends Controller
 
     public function show($id)
     {
-        $hae = Haes::with([
+        $hae = Haes::withCount('relatorios')->with([
             'user',
             'pareceres.user',
             'relatores',
             'decisoes',
+            'relatorio.eventos.autor:id,name',
             'relatorio.resultados',
             'relatorio.arquivos',
             'tipoHae',
@@ -198,6 +163,7 @@ class HaeController extends Controller
 
         return view('formulario', [
             'hae' => $hae,
+            'semestreFormulario' => $hae->semestre,
             'nomes' => $this->tiposDisponiveis(),
             'cursos' => Haes::CURSOS,
         ]);
@@ -270,7 +236,7 @@ class HaeController extends Controller
 
     public function downloadPdf($id)
     {
-        $hae = Haes::with(['user', 'semestre', 'tipoHae', 'subtipoHae'])
+        $hae = Haes::comEntrega()->with(['user', 'semestre', 'tipoHae', 'subtipoHae'])
             ->findOrFail($id);
 
         abort_unless($hae->podeSerVistaPor(auth()->user()), 403);
@@ -299,16 +265,16 @@ class HaeController extends Controller
             'titulo' => ['required', 'string', 'max:255'],
             'curso' => ['required', 'string', Rule::in(Haes::CURSOS)],
             'carga_horaria' => ['required', 'integer', 'min:1'],
-            'resumo' => ['required', 'string', 'max:60000'],
-            'justificativa' => ['required', 'string', 'max:60000'],
-            'resultados_esperados' => ['nullable', 'string', 'max:60000'],
-            'indicadores' => ['nullable', 'string', 'max:60000'],
-            'mes_1' => ['nullable', 'string', 'max:60000'],
-            'mes_2' => ['nullable', 'string', 'max:60000'],
-            'mes_3' => ['nullable', 'string', 'max:60000'],
-            'mes_4' => ['nullable', 'string', 'max:60000'],
-            'mes_5' => ['nullable', 'string', 'max:60000'],
-            'horarios_hae' => ['nullable', 'string', 'max:60000'],
+            'resumo' => ['required', 'string', 'max:60000', new TextoInstitucional],
+            'justificativa' => ['required', 'string', 'max:60000', new TextoInstitucional],
+            'resultados_esperados' => ['nullable', 'string', 'max:60000', new TextoInstitucional],
+            'indicadores' => ['nullable', 'string', 'max:60000', new TextoInstitucional],
+            'mes_1' => ['nullable', 'string', 'max:60000', new TextoInstitucional],
+            'mes_2' => ['nullable', 'string', 'max:60000', new TextoInstitucional],
+            'mes_3' => ['nullable', 'string', 'max:60000', new TextoInstitucional],
+            'mes_4' => ['nullable', 'string', 'max:60000', new TextoInstitucional],
+            'mes_5' => ['nullable', 'string', 'max:60000', new TextoInstitucional],
+            'horarios_hae' => ['nullable', 'string', 'max:60000', new TextoInstitucional],
         ];
     }
 

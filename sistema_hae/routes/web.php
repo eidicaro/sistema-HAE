@@ -71,6 +71,7 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/semestres', [SemestresController::class, 'index'])->name('semestres.index');
         Route::post('/semestres', [SemestresController::class, 'store'])->name('semestres.store');
+        Route::put('/semestres/{semestre}/edital', [SemestresController::class, 'edital'])->name('semestres.edital');
         Route::post('/semestres/{id}/ativar', [SemestresController::class, 'ativar'])
             ->name('semestres.ativar');
 

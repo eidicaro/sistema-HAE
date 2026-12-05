@@ -23,16 +23,6 @@
     </style>
 </head>
 <body>
-    @php
-        $statusLabel = match($hae->status) {
-            'pendente' => 'Pendente',
-            'com_diligencia' => 'Em diligência',
-            'em_execucao' => 'Em execução',
-            'finalizada' => 'Finalizada',
-            'recusada' => 'Recusada',
-            default => $hae->status,
-        };
-    @endphp
     <div class="footer">Sistema de Gerenciamento de HAE · Documento gerado em {{ now()->format('d/m/Y H:i') }}</div>
 
     <header class="header">
@@ -60,8 +50,8 @@
             <td><span class="label">Data de submissão</span>{{ $hae->created_at->format('d/m/Y') }}</td>
         </tr>
         <tr>
-            <td><span class="label">Situação</span>{{ $statusLabel }}</td>
-            <td><span class="label">Edital</span>{{ $hae->edital_aceito ? 'Lido e aceito' : 'Não aceito' }}</td>
+            <td><span class="label">Situação</span>{{ $hae->rotuloEtapa() }}</td>
+            <td><span class="label">Edital</span>{{ $hae->edital_aceito ? 'Lido e aceito' : 'Não aceito' }} {{ $hae->edital_referencia }}</td>
         </tr>
     </table>
 

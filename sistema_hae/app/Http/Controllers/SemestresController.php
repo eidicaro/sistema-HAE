@@ -21,6 +21,7 @@ class SemestresController extends Controller
     public function store(Request $request)
     {
         $request->validate([
+            'edital_referencia' => ['nullable', 'string', 'max:255'],
             'nome' => ['required', 'string', 'max:255'],
             'data_inicio' => 'required|date',
             'data_fim' => 'required|date|after_or_equal:data_inicio',
@@ -31,9 +32,17 @@ class SemestresController extends Controller
             'data_inicio' => $request->data_inicio,
             'data_fim' => $request->data_fim,
             'ativo' => false,
+            'edital_referencia' => $request->input('edital_referencia'),
         ]);
 
         return back()->with('success', 'Semestre criado com sucesso!');
+    }
+
+    public function edital(Request $request, Semestres $semestre)
+    {
+        $semestre->update($request->validate(['edital_referencia' => ['present', 'nullable', 'string', 'max:255']]));
+
+        return back()->with('success', 'Referência atualizada para novas propostas.');
     }
 
     // Ativar semestre

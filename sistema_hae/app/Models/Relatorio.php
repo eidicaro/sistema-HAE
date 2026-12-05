@@ -27,6 +27,11 @@ class Relatorio extends Model
         return $this->belongsTo(Haes::class);
     }
 
+    public function eventos()
+    {
+        return $this->hasMany(RelatorioEvento::class)->orderBy('id');
+    }
+
     public function arquivos()
     {
         return $this->hasMany(RelatorioArquivo::class);
