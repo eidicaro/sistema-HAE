@@ -29,7 +29,7 @@
         <div class="section-heading"><div><h2>Pareceres atribuídos</h2><p>Abra a HAE para consultar a proposta e enviar seu parecer.</p></div></div>
         <div class="review-list">
             @forelse($haesRelator as $hae)
-                <a href="{{ route('hae.show', $hae->id) }}" class="review-card"><span class="review-card__mark"></span><span class="review-card__copy"><strong>{{ $hae->titulo }}</strong><small>{{ $hae->user->name }} · {{ $hae->created_at->format('d/m/Y') }}</small></span><span>→</span></a>
+                <a href="{{ route('hae.show', $hae->id) }}" class="review-card"><span class="review-card__mark"></span><span class="review-card__copy"><strong>{{ $hae->titulo }}</strong><small>{{ $hae->user?->name ?? 'Professor não informado' }} · {{ $hae->parecer_emitido ? 'Parecer registrado' : 'Parecer pendente' }} · {{ $hae->created_at?->format('d/m/Y') ?? 'Data não informada' }}</small></span><span>→</span></a>
             @empty
                 <div class="panel panel__body"><div class="empty-state"><span class="empty-state__icon">✓</span><p>Nenhum parecer atribuído neste semestre.</p></div></div>
             @endforelse

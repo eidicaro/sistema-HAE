@@ -177,6 +177,9 @@ class AtualizacaoFinalTest extends TestCase
         $antes = Haes::totaisCarga()->first()->toArray();
         $this->artisan('hae:diagnosticar --lote=1')->expectsOutputToContain('Alteradas: 0 | Pendências: 3')->assertSuccessful();
         $this->assertDatabaseCount('relatorio_eventos', 0);
+        $this->artisan('hae:diagnosticar', ['--aplicar' => true, '--de-id' => $ambigua->id, '--ate-id' => $ambigua->id])
+            ->expectsOutputToContain('Alteradas: 0')->assertSuccessful();
+        $this->artisan('hae:diagnosticar --de-id=3 --ate-id=2')->assertExitCode(2);
         $this->artisan('hae:diagnosticar --aplicar --lote=2')->expectsOutputToContain('Alteradas: 1 | Pendências: 3')->assertSuccessful();
         $this->artisan('hae:diagnosticar --aplicar')->expectsOutputToContain('Alteradas: 0')->assertSuccessful();
         $this->assertSame('relatorio_enviado', $legada->fresh()->status);
@@ -184,6 +187,37 @@ class AtualizacaoFinalTest extends TestCase
         $this->assertSame($antes, Haes::totaisCarga()->first()->toArray());
         $this->assertDatabaseCount('relatorios', 6);
         $this->assertDatabaseCount('relatorio_eventos', 1);
+    }
+
+    public function test_inventario_privado_considera_arquivados_ausentes_e_sem_vinculo(): void
+    {
+        $disco = Storage::fake('local');
+        $relatorio = $this->relatorio($this->hae(), 'enviado');
+        $anterior = $relatorio->arquivos()->create(['tipo' => 'principal', 'caminho' => 'relatorios/anterior.pdf']);
+        $disco->put($anterior->caminho, 'ficticio');
+        $anterior->delete();
+        $ausente = $relatorio->arquivos()->create(['tipo' => 'principal', 'caminho' => 'relatorios/ausente.pdf']);
+        $disco->put('relatorios/sem-vinculo.pdf', 'ficticio');
+        $this->artisan('hae:diagnosticar --arquivos --lote=1')
+            ->expectsOutputToContain('Arquivo ausente #'.$ausente->id)
+            ->expectsOutputToContain('Arquivo físico sem vínculo: relatorios/sem-vinculo.pdf')
+            ->expectsOutputToContain('Pendências: 2')->assertSuccessful();
+        $disco->assertExists([$anterior->caminho, 'relatorios/sem-vinculo.pdf']);
+    }
+
+    public function test_formulario_preserva_referencia_do_edital_e_valida_texto_multibyte(): void
+    {
+        $this->semestre->update(['edital_referencia' => 'Referência fictícia']);
+        $dados = ['tipo_hae_id' => $this->tipo->id, 'edital' => '1', 'curso' => Haes::CURSOS[0],
+            'titulo' => 'Teste', 'carga_horaria' => 4, 'resumo' => 'Resumo', 'justificativa' => 'Motivo',
+            'semestre_exibido' => $this->semestre->id, 'edital_exibido' => 'Referência fictícia'];
+        $this->actingAs($this->autor)->get(route('hae.create'))->assertSee('Referência fictícia');
+        $this->post(route('hae.store'), array_replace($dados, ['edital_exibido' => 'Anterior']))->assertSessionHasErrors('edital');
+        $this->post(route('hae.store'), array_replace($dados, ['resumo' => str_repeat('á', 32768)]))->assertSessionHasErrors('resumo');
+        $this->assertDatabaseCount('haes', 0);
+        $this->post(route('hae.store'), $dados)->assertSessionHasNoErrors();
+        $this->semestre->update(['edital_referencia' => 'Outra referência']);
+        $this->assertDatabaseHas('haes', ['edital_referencia' => 'Referência fictícia']);
     }
 
     public function test_planilha_real_preserva_contrato_e_classifica_todos_os_pares(): void

@@ -18,7 +18,7 @@ class ConcorrenciaMariaDbTest extends TestCase
     public function test_duas_conexoes_disputam_a_mesma_carga_e_a_mesma_entrega(): void
     {
         if (DB::getDriverName() !== 'mysql') {
-            $this->markTestSkipped('Locks InnoDB são exercitados no job MariaDB.');
+            $this->markTestSkipped('Locks InnoDB são exercitados em MySQL ou MariaDB.');
         }
         $this->beforeApplicationDestroyed(fn () => $this->truncateDatabaseTables());
         $this->assertStringEndsWith('_test', DB::connection()->getDatabaseName());

@@ -29,10 +29,10 @@
                 @forelse($grupo['itens'] as $hae)
                     <a href="{{ route('hae.show', $hae->id) }}" class="hae-card" data-hae-item>
                         <span class="hae-card__title titulo">{{ $hae->titulo }}</span>
-                        <span class="hae-card__owner professor">{{ $hae->user->name }}</span>
+                        <span class="hae-card__owner professor">{{ $hae->user?->name ?? 'Professor não informado' }}</span>
                         <span class="hae-card__meta">
                             <span>{{ $hae->curso }}</span>
-                            <time datetime="{{ $hae->created_at->toDateString() }}">{{ $hae->created_at->format('d/m/Y') }}</time>
+                            <time datetime="{{ $hae->created_at?->toDateString() }}">{{ $hae->created_at?->format('d/m/Y') ?? 'Data não informada' }}</time>
                         </span>
                         <span class="hae-card__link">Abrir HAE <span aria-hidden="true">→</span></span>
                     </a>

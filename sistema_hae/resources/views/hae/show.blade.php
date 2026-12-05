@@ -28,11 +28,11 @@
                     <span class="status-pill status-pill--{{ $hae->etapa() }}">{{ $statusLabel }}</span>
                 </div>
                 <dl class="detail-meta">
-                    <div><dt>Professor</dt><dd>{{ $hae->user->name }}</dd></div>
+                    <div><dt>Professor</dt><dd>{{ $hae->user?->name ?? 'Professor não informado' }}</dd></div>
                     <div><dt>Curso</dt><dd>{{ $hae->curso }}</dd></div>
                     <div><dt>Carga horária</dt><dd>{{ $hae->carga_horaria }}h semanais</dd></div>
                     <div><dt>Semestre</dt><dd>{{ $hae->semestre->nome ?? 'Não informado' }}</dd></div>
-                    <div><dt>Submetida em</dt><dd>{{ $hae->created_at->format('d/m/Y') }}</dd></div>
+                    <div><dt>Submetida em</dt><dd>{{ $hae->created_at?->format('d/m/Y') ?? 'Data não informada' }}</dd></div>
                     <div><dt>Relatório final enviado?</dt><dd>{{ $hae->entregaFinal() }}</dd></div>
                     <div><dt>Edital</dt><dd>{{ $hae->edital_aceito ? 'Aceito' : 'Não aceito' }} {{ $hae->edital_referencia }}</dd></div>
                 </dl>
@@ -60,7 +60,7 @@
                 <h3>Pareceres</h3>
                 <div class="timeline">
                     @forelse($hae->pareceres as $parecer)
-                        <article class="timeline-item"><div class="timeline-item__head"><strong>{{ $parecer->user->name }}</strong><span>{{ $parecer->tipo === 'coordenador' ? 'Coordenação' : 'Relator' }} · {{ $parecer->created_at->format('d/m/Y') }}</span></div><p>{{ $parecer->comentario }}</p></article>
+                        <article class="timeline-item"><div class="timeline-item__head"><strong>{{ $parecer->user?->name ?? 'Autor não informado' }}</strong><span>{{ $parecer->tipo === 'coordenador' ? 'Coordenação' : 'Relator' }} · {{ $parecer->created_at?->format('d/m/Y') ?? 'Data não informada' }}</span></div><p>{{ $parecer->comentario }}</p></article>
                     @empty
                         <div class="empty-state"><p>Nenhum parecer registrado.</p></div>
                     @endforelse
@@ -79,7 +79,7 @@
                 <h3>Histórico de decisões</h3>
                 <div class="timeline">
                     @forelse($hae->decisoes as $decisao)
-                        <article class="timeline-item"><div class="timeline-item__head"><strong>{{ ucfirst($decisao->decisao) }}</strong><span>{{ $decisao->created_at->format('d/m/Y H:i') }}</span></div><p>{{ $decisao->comentario ?: 'Sem comentário.' }}</p></article>
+                        <article class="timeline-item"><div class="timeline-item__head"><strong>{{ ucfirst($decisao->decisao) }}</strong><span>{{ $decisao->created_at?->format('d/m/Y H:i') ?? 'Data não informada' }}</span></div><p>{{ $decisao->comentario ?: 'Sem comentário.' }}</p></article>
                     @empty
                         <div class="empty-state"><p>Nenhuma decisão registrada.</p></div>
                     @endforelse
@@ -100,7 +100,7 @@
                     <section class="content-block"><h3>Histórico do relatório</h3>
                         @foreach($relatorio->eventos->reverse() as $evento)
                             <article class="timeline-item"><strong>{{ $evento->rotulo() }}</strong>
-                                <small>{{ $evento->created_at->format('d/m/Y H:i') }} · {{ $evento->autor?->name ?? 'Reconciliação técnica' }}</small>
+                                <small>{{ $evento->created_at?->format('d/m/Y H:i') ?? 'Data não informada' }} · {{ $evento->autor?->name ?? 'Reconciliação técnica' }}</small>
                                 @if($evento->orientacao)<p>{{ $evento->orientacao }}</p>@endif
                             </article>
                         @endforeach

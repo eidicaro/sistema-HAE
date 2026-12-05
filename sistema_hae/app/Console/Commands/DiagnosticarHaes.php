@@ -7,11 +7,12 @@ use App\Models\RelatorioArquivo;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\LazyCollection;
 
 class DiagnosticarHaes extends Command
 {
     protected $signature = 'hae:diagnosticar {--aplicar : Converte apenas entregas legadas inequívocas}
-        {--lote=200 : HAEs por leitura} {--arquivos : Confere arquivos privados inclusive arquivados}';
+        {--lote=200 : HAEs por leitura} {--de-id=1 : Primeira HAE incluída} {--ate-id= : Última HAE incluída} {--arquivos : Confere arquivos privados inclusive arquivados}';
 
     protected $description = 'Confere etapas e horas. Registra cada conversão no histórico do relatório.';
 
@@ -23,10 +24,21 @@ class DiagnosticarHaes extends Command
 
             return self::INVALID;
         }
+        $de = filter_var($this->option('de-id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $ate = $this->option('ate-id');
+        if (! $de || ($ate !== null && ! filter_var($ate, FILTER_VALIDATE_INT, ['options' => ['min_range' => $de]]))) {
+            $this->error('A faixa de IDs deve conter inteiros positivos em ordem crescente.');
+
+            return self::INVALID;
+        }
         $antes = $this->totais();
         $this->line('Antes '.json_encode($antes));
         $candidatas = $alteradas = $pendencias = 0;
-        Haes::comEntrega()->chunkById($lote, function ($haes) use (&$candidatas, &$alteradas, &$pendencias) {
+        $consulta = Haes::comEntrega()->where('haes.id', '>=', $de);
+        if ($ate !== null) {
+            $consulta->where('haes.id', '<=', $ate);
+        }
+        $consulta->chunkById($lote, function ($haes) use (&$candidatas, &$alteradas, &$pendencias) {
             foreach ($haes as $hae) {
                 if ($hae->etapa() === 'a_verificar') {
                     $pendencias++;
@@ -57,8 +69,10 @@ class DiagnosticarHaes extends Command
         foreach ([['relatorios', 'hae_id', 'haes'], ['relatorio_arquivos', 'relatorio_id', 'relatorios'],
             ['relatorio_resultados', 'relatorio_id', 'relatorios'], ['relatores', 'hae_id', 'haes'],
             ['relatores', 'user_id', 'users'], ['haes', 'user_id', 'users'], ['haes', 'semestre_id', 'semestres'],
-            ['parecer', 'hae_id', 'haes'], ['parecer', 'user_id', 'users']] as [$filho,$fk,$pai]) {
-            $orfaos = DB::table($filho)->leftJoin($pai, "$filho.$fk", '=', "$pai.id")->whereNull("$pai.id")
+            ['parecer', 'hae_id', 'haes'], ['parecer', 'user_id', 'users'],
+            ['decisoes', 'hae_id', 'haes'], ['decisoes', 'avaliador_id', 'users'], ['haes', 'tipo_hae_id', 'tipo_haes'],
+            ['haes', 'subtipo_hae_id', 'subtipo_haes'], ['relatorio_eventos', 'user_id', 'users'], ['relatorio_eventos', 'relatorio_id', 'relatorios']] as [$filho,$fk,$pai]) {
+            $orfaos = DB::table($filho)->leftJoin($pai, "$filho.$fk", '=', "$pai.id")->whereNotNull("$filho.$fk")->whereNull("$pai.id")
                 ->select("$filho.id")->orderBy("$filho.id")->cursor();
             foreach ($orfaos as $orfao) {
                 $pendencias++;
@@ -73,7 +87,15 @@ class DiagnosticarHaes extends Command
                     $this->warn("Arquivo ausente #{$arquivo->id}");
                 }
             }
-            foreach (array_chunk($disco->allFiles('relatorios'), $lote) as $paths) {
+            $arquivos = LazyCollection::make(function () use ($disco) {
+                foreach ($disco->getDriver()->listContents('relatorios', true) as $entrada) {
+                    if ($entrada->isFile()) {
+                        yield $entrada->path();
+                    }
+                }
+            });
+            foreach ($arquivos->chunk($lote) as $grupo) {
+                $paths = $grupo->values()->all();
                 $vinculados = RelatorioArquivo::withTrashed()->whereIn('caminho', $paths)->pluck('caminho')->all();
                 foreach (array_diff($paths, $vinculados) as $path) {
                     $pendencias++;

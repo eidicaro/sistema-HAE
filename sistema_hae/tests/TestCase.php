@@ -13,7 +13,7 @@ abstract class TestCase extends BaseTestCase
         $config = $app['config'];
         $driver = $config->get('database.default');
         $db = $config->get("database.connections.$driver.database");
-        $isolado = ($driver === 'sqlite' && $db === ':memory:')
+        $isolado = ($driver === 'sqlite' && $db === ':memory:' && ! $config->get('database.connections.sqlite.url'))
             || ($driver === 'mysql' && str_ends_with((string) $db, '_test')
                 && in_array($config->get('database.connections.mysql.host'), ['127.0.0.1', 'localhost'], true)
                 && ! $config->get('database.connections.mysql.url'));

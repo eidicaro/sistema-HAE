@@ -34,8 +34,8 @@
     <h2>Identificação</h2>
     <table class="meta">
         <tr>
-            <td><span class="label">Professor responsável</span>{{ $hae->user->name }}</td>
-            <td><span class="label">E-mail</span>{{ $hae->user->email }}</td>
+            <td><span class="label">Professor responsável</span>{{ $hae->user?->name ?? 'Professor não informado' }}</td>
+            <td><span class="label">E-mail</span>{{ $hae->user?->email ?? 'Não informado' }}</td>
         </tr>
         <tr>
             <td><span class="label">Tipo de HAE</span>{{ $hae->tipoHae->nome ?? 'Não informado' }}</td>
@@ -47,7 +47,7 @@
         </tr>
         <tr>
             <td><span class="label">Carga horária semanal</span>{{ $hae->carga_horaria }}h</td>
-            <td><span class="label">Data de submissão</span>{{ $hae->created_at->format('d/m/Y') }}</td>
+            <td><span class="label">Data de submissão</span>{{ $hae->created_at?->format('d/m/Y') ?? 'Data não informada' }}</td>
         </tr>
         <tr>
             <td><span class="label">Situação</span>{{ $hae->rotuloEtapa() }}</td>
