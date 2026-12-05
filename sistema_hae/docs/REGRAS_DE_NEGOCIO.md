@@ -53,13 +53,13 @@ A direção pode informar a referência do edital em Semestres. A proposta guard
 | Estado | Significado | Próximas transições válidas |
 |---|---|---|
 | `pendente` | aguarda decisão | `com_diligencia`, `recusada`, `em_execucao` |
-| `com_diligencia` | autor deve ajustar | `pendente` após reenvio |
+| `com_diligencia` | autor deve ajustar | `pendente` após reenvio ou decisão da direção sobre a revisão exibida |
 | `em_execucao` | sem relatório ou com correção solicitada | `relatorio_enviado` no envio ou reenvio |
 | `relatorio_enviado` | relatório `enviado` aguardando avaliação | `em_execucao` com relatório `reprovado` ou `finalizada` com relatório `aprovado` |
 | `finalizada` | relatório aprovado | terminal |
 | `recusada` | submissão recusada | terminal |
 
-Decisão só pode ser aplicada a `pendente` ou `com_diligencia`. Todo reenvio da HAE volta para `pendente`.
+Decisão só pode ser aplicada a `pendente` ou `com_diligencia`. Todo reenvio da HAE volta para `pendente`. A decisão compara sob lock a assinatura dos campos da proposta exibida. Uma alteração de conteúdo exige nova leitura pela direção.
 
 ## Tipos, subtipos e limite de carga horária
 
@@ -96,6 +96,7 @@ Tipos e subtipos em uso não podem ser excluídos. Eles devem ser desativados pa
 - Os formatos permitidos são PDF, JPG/JPEG, PNG, DOC/DOCX, ODT e XLS/XLSX.
 - Somente PDF e imagens são exibidos no navegador; os demais formatos são baixados.
 - Um relatório `enviado` aguarda direção e não pode ser reenviado.
+- Em conflito de versão, o professor confere o conteúdo vigente e pode consultar o rascunho separado antes de reabrir a edição. Erros comuns conservam os campos digitados na mesma versão.
 - Reprovação devolve a HAE para `em_execucao` e habilita o reenvio.
 - No reenvio, os quantitativos e anexos omitidos são preservados. Substituir o principal ou marcar um arquivo arquiva o vínculo anterior. O disco mantém os documentos históricos. Cada envio, reenvio, devolução e aprovação registra responsável e hora. A direção pode incluir orientação opcional.
 - Aprovação muda relatório para `aprovado` e HAE para `finalizada` em uma única transação.

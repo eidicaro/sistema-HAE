@@ -2,7 +2,7 @@
 
 ## Ambiente e critérios de entrada
 
-Fatec Tatuí utiliza hospedagem compartilhada com cPanel no domínio **fatectatui.com.br**. Foram informados PHP web **8.3.37** e banco MySQL compatível **5.7.44-48**. Extensões confirmadas: ctype, curl, dom, fileinfo, filter, hash, mbstring, openssl, pcre, pdo, pdo_mysql, session, tokenizer, xml, gd, zip, iconv, simplexml, xmlreader e xmlwriter. Terminal, SSH e caminho do PHP CLI ainda dependem da conta de hospedagem.
+Fatec Tatuí utiliza hospedagem compartilhada com cPanel no domínio **fatectatui.com.br**. Foram informados PHP web **8.3.37** e banco MySQL compatível **5.7.44-48**. Extensões confirmadas: ctype, curl, dom, fileinfo, filter, hash, mbstring, openssl, pcre, pdo, pdo_mysql, session, tokenizer, xml, gd, zip, iconv, simplexml, xmlreader e xmlwriter. A autenticação SSH funciona, mas o shell está desabilitado. Esta publicação usa FTPS, File Manager, Backup Wizard, phpMyAdmin e Cron Jobs. Confirme com o provedor o caminho do PHP CLI disponível ao cron e a montagem privada de `/hae/`.
 
 O lock foi resolvido com `config.platform.php=8.3.37`. O Composer verificou localmente as dependências de produção no PHP **real** 8.3.37 de 64 bits. No servidor, confirme a correspondência do PHP web e do executor administrativo, arquitetura de 64 bits, JSON, libxml, zlib e as extensões acima. O build do provedor pode diferir do MySQL comunitário 5.7.44 usado nos testes. Confira `SELECT VERSION(), @@sql_mode, @@character_set_database, @@collation_database`, InnoDB, privilégios de DDL e limites de recursos em homologação.
 
@@ -18,33 +18,39 @@ Preserve o arquivo de ambiente, a chave e os parâmetros de conexão já utiliza
 4. Valide em homologação uma restauração conjunta de banco e armazenamento. Bloqueie novas escritas na janela, aguarde requisições pendentes, registre a versão, contagens por semestre/estado, soma por tipo e o número de arquivos/metadados. Faça dump consistente e cópia completa de `storage/app/private` incluindo arquivados, além de cópia protegida da configuração atual. Anote tamanho e hash e mantenha os backups fora da raiz web.
 5. Compare `migrate:status`, `SHOW CREATE TABLE` e `SHOW INDEX` de HAEs, relatórios, arquivos, decisões, usuários, eventos e pivôs com a cópia homologada. Confira nulabilidade, chaves, pares duplicados e tabelas legadas. A migration de dezembro é aditiva. DDL do MySQL 5.7 pode confirmar parte das alterações. Em falha, mantenha a manutenção, inspecione a tabela `migrations` e o esquema físico antes de retomar.
 
-## Com terminal ou SSH
+## Pacote local, restauração e manifesto de DDL
 
-Prepare o novo diretório sem sobrescrever a versão ativa. Use o executável PHP correspondente ao domínio nos comandos abaixo. Conecte a versão candidata à configuração e ao armazenamento privado persistentes. Cada release deve ter cache de bootstrap próprio. Bloqueie o tráfego da aplicação em toda a montagem até a conclusão da conferência.
+1. No Windows de build, aponte o PATH para o PHP 8.3.37 de 64 bits e o Composer 2. Na branch candidata execute `./ops/empacotar.ps1 -Destino PASTA_PRIVADA_EXISTENTE`. O script obtém os arquivos do commit HEAD, inclui `vendor` de produção, valida os requisitos e audita o lock. Anote commit, SHA-256 do ZIP e SHA-256 do lock. Os caches da release são gerados no destino. Guarde o ZIP e o relatório fora da raiz pública.
+2. Em homologação autorizada, restaure **em base distinta** o dump correspondente à versão anterior e a árvore de arquivos privados, incluindo arquivados. Verifique contagens, pares HAE/relatório, somas por semestre/tipo e hashes dos documentos. Confirme também que consegue abrir o material restaurado. Sem essa evidência, suspenda a janela. Para dados institucionais, use ambiente, acesso e retenção aprovados pelo gestor.
+3. Em clone íntegro anterior a dezembro, configure ambiente `homologacao`, banco exclusivo de sufixo `_homologacao` e o mesmo MySQL, DDL, charset, collation e modo SQL do destino. No executor de homologação, use `php artisan hae:ddl-historico ensaiar /caminho/privado/plano.json`. Essa operação **escreve no clone**: executa as sete instruções da migration original e registra a migration. Exige que as anteriores tenham sido executadas, que o manifesto seja novo e que os objetos de dezembro estejam ausentes. Uma falha no ensaio exige outro clone íntegro e um novo manifesto.
+4. Guarde o hash do manifesto por canal independente e preserve o original. O manifesto contém assinaturas das oito estruturas físicas possíveis, inclusive a inicial. A assinatura usa SHOW CREATE TABLE das tabelas de HAEs, semestres, usuários, relatórios, arquivos e eventos. Compara definições de colunas, nulabilidade, índices e FKs. O próximo valor de AUTO_INCREMENT fica fora da comparação. O executor deriva o SQL da migration versionada. Um esquema inesperado exige análise e novo ensaio autorizado, sem edição de hashes ou marcação manual de migrations.
+
+## Transferência e execução pelo cPanel
+
+1. Use uma conta FTPS restrita à pasta privada de transferência. Confirme servidor, certificado e TLS para controle e dados. Transfira o ZIP em modo binário. Verifique o SHA-256 no destino (ou baixe a cópia enviada e compare localmente). Extraia com File Manager em **nova pasta imutável por revisão**, fora de `public_html`. O caminho do script será `RELEASE/ops/cron.php`. O operador deve limitar leitura de credenciais, logs e backups à conta responsável. [Contas FTP no cPanel](https://docs.cpanel.net/cpanel/files/ftp-accounts/).
+2. Prepare a configuração existente e o armazenamento privado persistente para a candidata. Preserve a chave, sessão, nomes de cookies, logs e arquivos históricos. Confira `APP_URL` com o prefixo, path de cookie, TLS e cache isolado por release. Só `public` deve ficar acessível em `/hae/`. Valide com o provedor o mecanismo de troca do alias ou montagem. Não altere o document root dos outros sistemas.
+3. Crie um diretório de controle privado e estável para todas as releases deste sistema, fora da árvore da aplicação e da raiz web (permissão 0700). Nele coloque o manifesto conferido com o nome `plano-SHA256.json`, substituindo SHA256 pelo hash completo, em minúsculas. O cron precisa de PHP CLI com as extensões do lock, `proc_open`, lock de arquivo, acesso ao storage e privilégios de banco adequados. Valide essas condições em homologação.
+4. Cadastre **somente a etapa autorizada** em Cron Jobs. Use os caminhos absolutos efetivos, com aspas se necessário. O comando abaixo é um modelo. Use intervalo superior à duração esperada e confira o fuso indicado pelo painel. Redirecione a saída de bootstrap para um arquivo privado já criado com permissão 0600. O log interno registra os comandos e códigos de saída. Consulte o arquivo pelo File Manager e remova a entrada Cron ao concluir cada etapa. [Cron Jobs no cPanel](https://docs.cpanel.net/cpanel/advanced/cron-jobs/).
 
 ```sh
-php -v
-php --ini
-php -m
-composer check-platform-reqs --lock --no-dev
-php artisan migrate:status
-php artisan migrate --pretend --force
-php artisan migrate --force
-php artisan hae:diagnosticar --lote=200 --arquivos
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
+/CAMINHO/PHP /home/CONTA/releases/REVISAO/ops/cron.php /home/CONTA/controle-hae preflight HASH_DO_PLANO >> /home/CONTA/controle-hae/cron-bootstrap.log 2>&1
 ```
 
-Guarde a saída do diagnóstico em arquivo privado. Em manutenção, confronte os totais apresentados com os obtidos antes do DDL e faça a homologação da reconciliação abaixo. Ative a release pelo document root ou mecanismo de troca validado no cPanel. Em instalação com manutenção via Artisan, execute `php artisan up` na montagem correta após a aprovação dos controles. Mantenha o pacote anterior disponível.
+| Etapa | Ação e aprovação |
+|---|---|
+| `preflight` | Verifica runtime, histórico de migrations, estado físico esperado e inventário dos vínculos e arquivos. Pode ler a estrutura anterior à tabela de eventos. Revise inclusive avisos com saída zero. |
+| `migrar` | Após autorizar DDL, suspender todas as escritas da HAE e comprovar backup final restaurável, trocar somente o argumento da etapa. O executor retoma o prefixo de DDL reconhecido e confere o esquema após cada instrução. O registro em migrations ocorre após provar o estado final. |
+| `reconciliar HASH_DO_PLANO DE ATE` | Opcional, por faixa expressamente aprovada após análise dos pares. O identificador da execução inclui a faixa. Casos contraditórios, duplicados ou sem arquivo exigem decisão individual. |
+| `verificar` | Ao concluir todas as faixas, conferir novamente DDL, contagens, horas, eventos, duplicatas e arquivos contra o inventário anterior. |
+| `caches` | Após aprovação das conferências, compilar configuração, rotas e views nessa release. Testar na montagem definitiva ainda em manutenção. |
 
-## Alternativa manual pelo cPanel sem SSH
+5. O script usa `umask 077`, bloqueio exclusivo compartilhado entre releases e marcadores por release, manifesto, etapa e faixa. Uma etapa concluída é ignorada se o agendador a disparar de novo. Código 75 indica disputa pelo lock. Falha mantém marca `.falhou` e queda pode deixar `.iniciada`. Remova o cron, preserve logs e marcadores e confirme término do processo, estado físico e efeitos já persistidos. Somente depois de autorizar a recuperação, arquive o marcador da etapa sob outro nome e agende aquela etapa novamente. Não altere linhas da tabela migrations para avançar. Evite qualquer DDL concorrente por phpMyAdmin ou outro executor.
+6. Interrompa em caso de hash divergente, PHP/CLI incompatível, falta de privilégios ou espaço, DDL inesperado, lock prolongado, backup não restaurável, diferença de horas, arquivos ou eventos ou pendência A4 sem tratamento atestado. O gestor autoriza separadamente a ativação após os testes. Use o mecanismo de troca ensaiado pelo painel em manutenção. Libere apenas a HAE, remova crons temporários e revogue o acesso temporário de transferência.
+7. Em caso de falha, mantenha o bloqueio de escritas, preserve também uma cópia do estado após a falha e compare-o com o ponto de corte. Um DDL parcial reconhecido pode ser retomado. Para regressão funcional, selecione apenas uma release que compreenda o esquema e os dados já gravados. O fallback Laravel 12 também antecede as correções A1–A3. Avalie esses riscos antes de reabrir o serviço. A restauração de banco e arquivos deve ocorrer em conjunto, com preservação e reconciliação das escritas posteriores. Ensaie o tempo de recuperação. [Backup Wizard do cPanel](https://docs.cpanel.net/cpanel/files/backup-wizard/).
 
-1. Use o Gerenciador de Arquivos para carregar, verificar e extrair o pacote **fora de public_html**. Confira dotfiles, revisão, hash, estrutura, permissões e a cópia de `vendor`. Use MultiPHP/cPanel para verificar o PHP do domínio, os limites e o document root. Se não houver como apontar somente para `public`, peça ao suporte a montagem segura do subdiretório antes de continuar.
-2. Use a função de backup do painel ou exportação consistente pelo phpMyAdmin, com escritas suspensas, e baixe os arquivos privados pelo canal protegido. Conserve o código anterior e teste a restauração em outra base. Preserve o armazenamento existente na troca. Se a conta impedir links, planeje a cópia verificada da árvore privada na janela, com comparação de quantidades e hashes.
-3. Se o cPanel oferecer **Cron Jobs** e o suporte confirmar o caminho do CLI, use uma tarefa administrativa pontual para os mesmos comandos da seção anterior. Um script fora da raiz web deve executar em diretório absoluto, com `umask 077`, lock exclusivo, interrupção no primeiro erro e registro privado da saída e dos códigos de retorno. Use uma marca por etapa concluída para impedir reexecução após sucesso. Remova a entrada do cron após cada execução. Faça primeiro apenas os controles de versão, extensões e o plano de DDL. Arquive o resultado antes de autorizar a próxima etapa.
-4. Se não existir CLI utilizável por cron, solicite à HostGator a execução assistida de Artisan na release privada. O operador precisa devolver as versões, as saídas de migration, diagnóstico e totais. A interface pública não deve expor scripts PHP administrativos. Sem um meio verificado de executar e conferir as migrations, mantenha a versão atual no ar.
-5. Após as conferências, troque a montagem pelo painel durante a manutenção. Não extraia um ZIP sobre uma árvore que já esteja recebendo requisições. Verifique pelo navegador os três perfis, as URLs, o XLSX e os arquivos antes de liberar o acesso normal.
+## Credenciais históricas · A4 pendente de confirmação humana
+
+O responsável pelas contas deve inventariar privadamente os usuários potencialmente afetados a partir da revisão histórica, restringindo as cópias e registrando apenas identificador interno, responsável, data e situação. Verifique registros de rotação posteriores à exposição. Para cada conta afetada sem evidência suficiente, faça rotação individual por canal institucional autenticado, entregue o novo acesso de modo reservado e confirme a recuperação de acesso pelo titular. Revogue as sessões existentes da conta conforme o driver efetivo. Com sessões em banco, confronte os registros por user_id e valide a revogação após autorização. Para driver sem índice por usuário, combine uma estratégia de expiração controlada com o gestor e documente o alcance. Confirme que as sessões anteriores perderam acesso e registre o aceite do responsável. Mantenha senhas, dumps e cópias de credenciais fora de logs, relatórios, tickets e Git. O encerramento de A4 depende dessa evidência institucional.
 
 ## Reconciliação e critérios de parada
 

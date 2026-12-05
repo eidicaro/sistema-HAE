@@ -25,6 +25,10 @@ Defina usuário e senha exclusivos no ambiente do processo. O teste exige banco 
 - Antes de entregar, valide os locks e os requisitos reais com `composer validate --strict`, `composer check-platform-reqs --lock --no-dev`, `composer audit --locked`, `npm ci`, `npm audit`, `npm run build`, `node --check public/js/app.js`, `vendor/bin/pint --test` e `php artisan route:list --except-vendor`.
 - `php artisan route:cache` e `php artisan view:cache` verificam o cache usado na publicação. Faça isso no ambiente apropriado, sem transportar cache de caminhos de outra máquina.
 
+## Ensaios históricos em InnoDB
+
+Para ensaiar DDL em MySQL 5.7, use `tests/Support/ensaio_historico.php CENARIO PLANO` com o mesmo ambiente isolado e **um banco local vazio de sufixo _test por execução**. Comece por `ensaiar` para gerar o manifesto privado. Reutilize esse arquivo nos cenários `normal`, `0` até `7`, `tipo`, `nulo`, `indice` e `fk`. Cada cenário monta as migrations anteriores e dados fictícios. O cenário normal também testa duplicatas de pareceres e relatores. `preparar` deixa apenas a estrutura histórica povoada para ensaio de backup/restauração. O procedimento de operação está em [Operação e deploy](OPERACAO_E_DEPLOY.md).
+
 ## Contas locais
 
 `DatabaseSeeder` cria o primeiro acesso de direção somente quando o e-mail ainda não existe. Senhas novas exigem ao menos doze caracteres. `UsuariosTesteSeeder` é exclusivo de local/testing e fornece exemplos sintéticos para percorrer os perfis. Não inclua contas de exemplo, dumps ou chaves locais em artefatos de publicação.

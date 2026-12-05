@@ -25,6 +25,8 @@ A direção acessa `GET /direcao/exportar-csv`. A URL histórica entrega um XLSX
 
 A coluna J e a Y vêm da mesma classificação do painel, detalhe e PDF. A existência de uma linha pendente legada exige revisão. Os textos iniciados pelos operadores de fórmula são protegidos. Quando a célula ultrapassa 32.767 caracteres, o final contém uma indicação para consultar o texto integral na HAE. O banco conserva o conteúdo original. As datas W e X são da proposta.
 
+O XLSX grava o ID de proposta como número e os cabeçalhos e demais colunas como texto explícito. Isso preserva identificadores com zeros iniciais e títulos como `1E3`.
+
 ## PDF e anexos
 
 O PDF individual da proposta segue a autorização da tela de detalhe. Os comprovantes e o arquivo principal são documentos distintos, guardados no disco `local`, em `storage/app/private/relatorios`. As rotas de visualização e download exigem vínculo com a HAE. A aplicação serve PDF e imagens no navegador e oferece os demais formatos aceitos por download.
