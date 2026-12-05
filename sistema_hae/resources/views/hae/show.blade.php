@@ -2,6 +2,7 @@
 
 @php
     $user = auth()->user();
+    $autorDaHae = $user->role === 'professor' && $hae->user_id === $user->id;
     $statusLabel = $hae->rotuloEtapa();
     $usuarioEhRelator = $hae->relatores->contains($user->id);
     $usuarioEhCoordenador = $user->role === 'coordenador';
@@ -128,25 +129,18 @@
         </div>
 
         <aside class="detail-aside sticky-panel">
-            <section class="panel panel--accent">
-                <div class="panel__header"><h3>Próximas ações</h3></div>
-                <div class="panel__body">
-                    <div class="decision-actions">
-                        @if($user->role === 'professor' && $hae->user_id === $user->id && $hae->etapa() === \App\Models\Haes::STATUS_DILIGENCIA)
+            @if($autorDaHae && ($hae->etapa() === 'com_diligencia' || $hae->aceitaRelatorio()))
+                <section class="panel panel--accent">
+                    <div class="panel__header"><h3>Próxima ação</h3></div>
+                    <div class="panel__body">
+                        @if($hae->etapa() === 'com_diligencia')
                             <a href="{{ route('hae.edit', $hae->id) }}" class="button">Editar e reenviar</a>
-                        @endif
-                        @if($user->role === 'professor' && $hae->user_id === $user->id && $hae->aceitaRelatorio())
+                        @else
                             <a href="{{ route('relatorio.create', $hae->id) }}" class="button">{{ $relatorio ? 'Corrigir e reenviar relatório' : 'Preencher relatório' }}</a>
                         @endif
-                        @if($user->role === 'professor' && $hae->etapa() === \App\Models\Haes::STATUS_RELATORIO_ENVIADO)
-                            <p style="margin: 0; color: var(--ink-600)">Relatório enviado. Aguarde a avaliação da direção.</p>
-                        @endif
-                        @if(!($user->role === 'professor' && in_array($hae->etapa(), [\App\Models\Haes::STATUS_DILIGENCIA, \App\Models\Haes::STATUS_EM_EXECUCAO])))
-                            <p style="margin: 0; color: var(--ink-600)">Consulte abaixo as informações e ações disponíveis para esta etapa.</p>
-                        @endif
                     </div>
-                </div>
-            </section>
+                </section>
+            @endif
 
             @if($user->role === 'direcao' && in_array($hae->etapa(), ['pendente', 'com_diligencia']))
                 <section class="panel">

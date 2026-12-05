@@ -17,7 +17,7 @@
 @endforeach
 
 @if($errors->any())
-    <div class="alert alert--error" role="alert">
+    <div class="alert alert--error" role="alert" tabindex="-1" autofocus>
         <span class="alert__dot"></span>
         <div>
             <strong>Revise os dados informados</strong>

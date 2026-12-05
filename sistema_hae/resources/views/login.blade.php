@@ -18,7 +18,7 @@
                 @csrf
                 <div class="field">
                     <label for="email">E-mail</label>
-                    <input type="email" id="email" name="email" value="{{ old('email') }}" autocomplete="username" required autofocus>
+                    <input type="email" id="email" name="email" value="{{ old('email') }}" autocomplete="username" required @if(!$errors->any()) autofocus @endif>
                 </div>
                 <div class="field">
                     <label for="password">Senha</label>

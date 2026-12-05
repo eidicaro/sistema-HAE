@@ -6,10 +6,12 @@
 @section('page-subtitle', 'Acompanhe submissões, decisões, execução e capacidade institucional em um só lugar.')
 
 @section('header-actions')
+    @if($semestreAtual)
     <a href="{{ route('direcao.exportarcsv') }}" class="button button--secondary">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7ZM5 18v2h14v-2H5Z"/></svg>
         Exportar planilha
     </a>
+    @endif
 @endsection
 
 @section('content')
