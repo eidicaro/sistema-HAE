@@ -6,6 +6,7 @@ use App\Models\Haes;
 use App\Models\RelatorioArquivo;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\LazyCollection;
 
@@ -30,6 +31,13 @@ class DiagnosticarHaes extends Command
             $this->error('A faixa de IDs deve conter inteiros positivos em ordem crescente.');
 
             return self::INVALID;
+        }
+        $temEventos = Schema::hasTable('relatorio_eventos');
+        if (! $temEventos) {
+            $this->warn('Tabela de eventos ausente. Confira a etapa física do DDL antes da reconciliação.');
+            if ($this->option('aplicar')) {
+                return self::FAILURE;
+            }
         }
         $antes = $this->totais();
         $this->line('Antes '.json_encode($antes));
@@ -72,11 +80,26 @@ class DiagnosticarHaes extends Command
             ['parecer', 'hae_id', 'haes'], ['parecer', 'user_id', 'users'],
             ['decisoes', 'hae_id', 'haes'], ['decisoes', 'avaliador_id', 'users'], ['haes', 'tipo_hae_id', 'tipo_haes'],
             ['haes', 'subtipo_hae_id', 'subtipo_haes'], ['relatorio_eventos', 'user_id', 'users'], ['relatorio_eventos', 'relatorio_id', 'relatorios']] as [$filho,$fk,$pai]) {
+            if ($filho === 'relatorio_eventos' && ! $temEventos) {
+                continue;
+            }
             $orfaos = DB::table($filho)->leftJoin($pai, "$filho.$fk", '=', "$pai.id")->whereNotNull("$filho.$fk")->whereNull("$pai.id")
                 ->select("$filho.id")->orderBy("$filho.id")->cursor();
             foreach ($orfaos as $orfao) {
                 $pendencias++;
                 $this->warn("Vínculo órfão {$filho}.{$fk} #{$orfao->id}");
+            }
+        }
+        foreach (['relatores', 'parecer'] as $tabela) {
+            $par = ['hae_id', 'user_id'];
+            if (! Schema::hasIndex($tabela, $par, 'unique') && ! Schema::hasIndex($tabela, array_reverse($par), 'unique')) {
+                $pendencias++;
+                $this->warn("Esquema legado: $tabela sem unicidade do par HAE/usuário.");
+            }
+            foreach (DB::table($tabela)->select($par)->selectRaw('COUNT(*) AS quantidade')
+                ->groupBy(...$par)->havingRaw('COUNT(*) > 1')->orderBy('hae_id')->orderBy('user_id')->cursor() as $parDuplicado) {
+                $pendencias++;
+                $this->warn("Par duplicado em $tabela: HAE $parDuplicado->hae_id, usuário $parDuplicado->user_id, registros $parDuplicado->quantidade.");
             }
         }
         if ($this->option('arquivos')) {
