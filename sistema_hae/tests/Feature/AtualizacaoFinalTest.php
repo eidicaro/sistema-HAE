@@ -60,6 +60,25 @@ class AtualizacaoFinalTest extends TestCase
         $this->assertEquals(4, $total->comprometidas);
     }
 
+    public function test_login_com_protecao_csrf_e_cookie_no_subdiretorio(): void
+    {
+        // Ativa o middleware HTTP real após o bootstrap do banco isolado de teste.
+        $this->app->detectEnvironment(fn () => 'homologacao');
+        config(['session.secure' => true, 'session.path' => '/hae']);
+        $usuario = User::factory()->create(['role' => 'professor', 'password' => 'credencial-ficticia']);
+        $campos = ['email' => $usuario->email, 'password' => 'credencial-ficticia'];
+        $this->post(route('login.authenticate', 'professor'), $campos)->assertStatus(419);
+        $this->assertGuest();
+        $token = bin2hex(random_bytes(20));
+        $resposta = $this->withSession(['_token' => $token])
+            ->post(route('login.authenticate', 'professor'), $campos + ['_token' => $token]);
+        $resposta->assertRedirect(route('professor'));
+        $cookie = $resposta->getCookie(config('session.cookie'), false);
+        $this->assertSame('/hae', $cookie->getPath());
+        $this->assertTrue($cookie->isSecure() && $cookie->isHttpOnly());
+        $this->assertSame('lax', $cookie->getSameSite());
+    }
+
     public function test_credencial_existente_abre_sessao_e_logout_invalida_acesso(): void
     {
         $professor = User::factory()->create(['role' => 'professor', 'password' => 'anterior']);
@@ -260,7 +279,7 @@ class AtualizacaoFinalTest extends TestCase
             'titulo' => 'Revista', 'curso' => Haes::CURSOS[0], 'carga_horaria' => 4, 'resumo' => 'Síntese', 'justificativa' => 'Justificativa'])->assertSessionHasNoErrors();
         $this->assertSame('pendente', $hae->fresh()->status);
         $this->actingAs($this->direcao)->post(route('direcao.decisao', $hae), ['acao' => 'recusada'])->assertSessionHasNoErrors();
-        $this->assertSame('recusada',$hae->fresh()->status);
-        $this->assertEquals(0,Haes::totaisCarga()->first()->reservadas);
+        $this->assertSame('recusada', $hae->fresh()->status);
+        $this->assertEquals(0, Haes::totaisCarga()->first()->reservadas);
     }
 }

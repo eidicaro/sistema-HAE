@@ -18,6 +18,9 @@ return [
     |
     */
 
+    // Compatível com as sessões criadas antes da atualização para Laravel 13.
+    'serialization' => env('SESSION_SERIALIZATION', 'php'),
+
     'driver' => env('SESSION_DRIVER', 'database'),
 
     /*
