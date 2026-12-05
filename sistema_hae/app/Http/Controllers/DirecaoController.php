@@ -76,7 +76,8 @@ class DirecaoController extends Controller
         $hae = DB::transaction(function () use ($id, $validated): Haes {
             $hae = Haes::lockForUpdate()->findOrFail($id);
 
-            if (! in_array($hae->status, [Haes::STATUS_PENDENTE, Haes::STATUS_DILIGENCIA], true)) {
+            $hae->carregarEntregaParaEscrita();
+            if (! in_array($hae->etapa(), [Haes::STATUS_PENDENTE, Haes::STATUS_DILIGENCIA], true)) {
                 throw ValidationException::withMessages([
                     'acao' => 'Esta HAE não está aguardando decisão.',
                 ]);

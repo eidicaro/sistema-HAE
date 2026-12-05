@@ -116,10 +116,10 @@
                     @endphp
                     <div class="file-list">
                         @if($principal)
-                            <div class="file-item"><span class="file-item__name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 2.5L17.5 8H14V4.5ZM6 20V4h6v6h6v10H6Z"/></svg>Arquivo principal</span><span class="file-item__actions"><a href="{{ route('arquivo.ver', $principal->id) }}" target="_blank" class="text-link">Visualizar</a><a href="{{ route('arquivo.download', $principal->id) }}" class="text-link">Baixar</a></span></div>
+                            <div class="file-item"><span class="file-item__name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 2.5L17.5 8H14V4.5ZM6 20V4h6v6h6v10H6Z"/></svg>{{ $principal->nome_original ?? 'Arquivo principal' }}</span><span class="file-item__actions"><a href="{{ route('arquivo.ver', $principal->id) }}" target="_blank" class="text-link">Visualizar</a><a href="{{ route('arquivo.download', $principal->id) }}" class="text-link">Baixar</a></span></div>
                         @endif
                         @foreach($comprovacoes as $index => $arquivo)
-                            <div class="file-item"><span class="file-item__name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 6.5v11a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v11.5a1.5 1.5 0 0 1-3 0V6H12v10.5h.01L12 5a1.5 1.5 0 0 0-3 0v12.5a3 3 0 0 0 6 0v-11h1.5Z"/></svg>Comprovação {{ $index + 1 }}</span><span class="file-item__actions"><a href="{{ route('arquivo.ver', $arquivo->id) }}" target="_blank" class="text-link">Visualizar</a><a href="{{ route('arquivo.download', $arquivo->id) }}" class="text-link">Baixar</a></span></div>
+                            <div class="file-item"><span class="file-item__name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 6.5v11a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v11.5a1.5 1.5 0 0 1-3 0V6H12v10.5h.01L12 5a1.5 1.5 0 0 0-3 0v12.5a3 3 0 0 0 6 0v-11h1.5Z"/></svg>{{ $arquivo->nome_original ?? 'Comprovação '.($index + 1) }}</span><span class="file-item__actions"><a href="{{ route('arquivo.ver', $arquivo->id) }}" target="_blank" class="text-link">Visualizar</a><a href="{{ route('arquivo.download', $arquivo->id) }}" class="text-link">Baixar</a></span></div>
                         @endforeach
                         @if(!$principal && $comprovacoes->isEmpty())<div class="empty-state"><p>Nenhum arquivo enviado.</p></div>@endif
                     </div>
@@ -132,7 +132,7 @@
                 <div class="panel__header"><h3>Próximas ações</h3></div>
                 <div class="panel__body">
                     <div class="decision-actions">
-                        @if($user->role === 'professor' && $hae->user_id === $user->id && $hae->status === \App\Models\Haes::STATUS_DILIGENCIA)
+                        @if($user->role === 'professor' && $hae->user_id === $user->id && $hae->etapa() === \App\Models\Haes::STATUS_DILIGENCIA)
                             <a href="{{ route('hae.edit', $hae->id) }}" class="button">Editar e reenviar</a>
                         @endif
                         @if($user->role === 'professor' && $hae->user_id === $user->id && $hae->aceitaRelatorio())
@@ -141,14 +141,14 @@
                         @if($user->role === 'professor' && $hae->etapa() === \App\Models\Haes::STATUS_RELATORIO_ENVIADO)
                             <p style="margin: 0; color: var(--ink-600)">Relatório enviado. Aguarde a avaliação da direção.</p>
                         @endif
-                        @if(!($user->role === 'professor' && in_array($hae->status, [\App\Models\Haes::STATUS_DILIGENCIA, \App\Models\Haes::STATUS_EM_EXECUCAO])))
+                        @if(!($user->role === 'professor' && in_array($hae->etapa(), [\App\Models\Haes::STATUS_DILIGENCIA, \App\Models\Haes::STATUS_EM_EXECUCAO])))
                             <p style="margin: 0; color: var(--ink-600)">Consulte abaixo as informações e ações disponíveis para esta etapa.</p>
                         @endif
                     </div>
                 </div>
             </section>
 
-            @if($user->role === 'direcao' && in_array($hae->status, ['pendente', 'com_diligencia']))
+            @if($user->role === 'direcao' && in_array($hae->etapa(), ['pendente', 'com_diligencia']))
                 <section class="panel">
                     <div class="panel__header"><h3>Decisão da direção</h3></div>
                     <div class="panel__body">

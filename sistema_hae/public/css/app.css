@@ -551,7 +551,7 @@ svg { width: 1.25rem; height: 1.25rem; fill: currentColor; }
 @media (max-width: 680px) {
     .topbar { align-items: flex-start; flex-wrap: wrap; gap: 12px; }
     .topbar__heading { flex: 1; }
-    .topbar__actions { width: 100%; margin-left: 42px; }
+    .topbar__actions { width: 100%; margin-left: 0; }
     .topbar__actions .button { flex: 1; }
     .main-content { padding: 20px 16px 42px; }
     .metrics-grid, .metrics-grid--compact, .management-grid, .review-list, .hae-board { grid-template-columns: 1fr; }
@@ -578,6 +578,19 @@ svg { width: 1.25rem; height: 1.25rem; fill: currentColor; }
     .data-table th, .data-table td { padding: 11px 10px; }
 }
 
+[hidden] { display: none !important; }
+.skip-link { position: absolute; left: 8px; top: -5rem; z-index: 100; padding: .7rem; background: white; }
+.skip-link:focus { top: 8px; }
+.status-pill--relatorio_enviado { background: #dbeafe; color: #1e3a8a; }
+.status-pill--correcao_solicitada { background: #fff1cf; color: #744200; }
+.status-pill--a_verificar { background: #fce3e5; color: #7f1d28; }
+[data-filter-empty] { padding: .7rem; color: var(--ink-600); }
+.form-feedback { margin: .5rem 0; color: var(--ink-700); }
+.topbar__actions, .field { min-width: 0; }
+input[type=file], .topbar__actions .button { max-width: 100%; }
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+.reviewer-options { margin: .75rem 0; padding: .5rem; max-height: 13rem; overflow: auto; border: 1px solid var(--ink-200); }
+.reviewer-options label { display: flex; align-items: baseline; gap: .5rem; padding: .25rem; }

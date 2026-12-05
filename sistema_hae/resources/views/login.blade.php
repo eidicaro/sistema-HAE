@@ -17,8 +17,8 @@
             <form method="POST" action="{{ route('login.authenticate', $tipo) }}">
                 @csrf
                 <div class="field">
-                    <label for="email">E-mail ou usuário</label>
-                    <input type="text" id="email" name="email" value="{{ old('email') }}" autocomplete="username" required autofocus>
+                    <label for="email">E-mail</label>
+                    <input type="email" id="email" name="email" value="{{ old('email') }}" autocomplete="username" required autofocus>
                 </div>
                 <div class="field">
                     <label for="password">Senha</label>

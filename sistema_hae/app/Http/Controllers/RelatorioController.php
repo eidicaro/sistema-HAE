@@ -83,7 +83,7 @@ class RelatorioController extends Controller
     public function download($id)
     {
         $arquivo = RelatorioArquivo::with('relatorio.hae.relatores')->findOrFail($id);
-        abort_unless($arquivo->relatorio->hae->podeSerVistaPor(auth()->user()), 403);
+        abort_unless($arquivo->relatorio?->hae?->podeSerVistaPor(auth()->user()), 403);
         abort_unless(Storage::disk('local')->exists($arquivo->caminho), 404);
 
         Log::info('Anexo de relatório baixado', [
@@ -97,7 +97,7 @@ class RelatorioController extends Controller
     public function ver($id)
     {
         $arquivo = RelatorioArquivo::with('relatorio.hae.relatores')->findOrFail($id);
-        abort_unless($arquivo->relatorio->hae->podeSerVistaPor(auth()->user()), 403);
+        abort_unless($arquivo->relatorio?->hae?->podeSerVistaPor(auth()->user()), 403);
         abort_unless(Storage::disk('local')->exists($arquivo->caminho), 404);
 
         Log::info('Anexo de relatório consultado', [

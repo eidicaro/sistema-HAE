@@ -60,6 +60,19 @@ class AtualizacaoFinalTest extends TestCase
         $this->assertEquals(4, $total->comprometidas);
     }
 
+    public function test_credencial_existente_abre_sessao_e_logout_invalida_acesso(): void
+    {
+        $professor = User::factory()->create(['role' => 'professor', 'password' => 'anterior']);
+        $hash = $professor->password;
+        $this->post(route('login.authenticate', 'professor'), ['email' => $professor->email, 'password' => 'anterior'])
+            ->assertRedirect(route('professor'));
+        $this->assertAuthenticatedAs($professor);
+        $this->assertSame($hash, $professor->fresh()->password);
+        $this->post(route('logout'))->assertRedirect(route('home'));
+        $this->assertGuest();
+        $this->get(route('professor'))->assertRedirect(route('login'));
+    }
+
     public function test_entrega_correcao_reenvio_e_aprovacao_preservam_horas_e_historico(): void
     {
         Storage::fake('local');

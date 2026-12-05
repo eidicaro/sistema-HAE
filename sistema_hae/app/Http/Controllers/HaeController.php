@@ -159,7 +159,7 @@ class HaeController extends Controller
         $hae = Haes::findOrFail($id);
 
         abort_unless($hae->user_id === auth()->id(), 403);
-        abort_unless($hae->status === Haes::STATUS_DILIGENCIA, 403);
+        abort_unless($hae->etapa() === Haes::STATUS_DILIGENCIA, 403);
 
         return view('formulario', [
             'hae' => $hae,
@@ -175,7 +175,7 @@ class HaeController extends Controller
 
         abort_unless($hae->user_id === auth()->id(), 403);
 
-        if ($hae->status != Haes::STATUS_DILIGENCIA) {
+        if ($hae->etapa() !== Haes::STATUS_DILIGENCIA) {
             return back()->with('error', 'Só é possível editar HAE com diligência.');
         }
 
@@ -186,7 +186,8 @@ class HaeController extends Controller
 
             abort_unless($hae->user_id === auth()->id(), 403);
 
-            if ($hae->status !== Haes::STATUS_DILIGENCIA) {
+            $hae->carregarEntregaParaEscrita();
+            if ($hae->etapa() !== Haes::STATUS_DILIGENCIA) {
                 throw ValidationException::withMessages([
                     'status' => 'Só é possível editar HAE com diligência.',
                 ]);

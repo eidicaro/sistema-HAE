@@ -1,0 +1,54 @@
+name: Testes HAE
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        banco: [sqlite, mysql]
+    services:
+      mysql:
+        image: mysql:5.7.44
+        env:
+          MYSQL_DATABASE: hae_test
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+          MYSQL_USER: hae_ci
+          MYSQL_PASSWORD: efemera_ci
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    defaults:
+      run:
+        working-directory: sistema_hae
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: ${{ matrix.banco }}
+      DB_DATABASE: ${{ matrix.banco == 'mysql' && 'hae_test' || ':memory:' }}
+      DB_HOST: 127.0.0.1
+      DB_USERNAME: hae_ci
+      DB_PASSWORD: efemera_ci
+      DB_URL: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3.37'
+          extensions: pdo_mysql, pdo_sqlite, gd, mbstring, zip, xml, curl, fileinfo
+          coverage: none
+      - run: composer validate --strict
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer check-platform-reqs --lock
+      - run: composer audit --locked
+      - run: composer test
+      - run: vendor/bin/pint --test
+      - run: php artisan route:cache && php artisan view:cache
+      - uses: actions/setup-node@v4
+        if: matrix.banco == 'sqlite'
+        with:
+          node-version: '24'
+      - if: matrix.banco == 'sqlite'
+        run: npm ci && npm audit && npm run build && node --check public/js/app.js

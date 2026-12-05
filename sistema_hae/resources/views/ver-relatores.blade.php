@@ -10,6 +10,7 @@
         <summary class="directory-toggle"><span>Usuários disponíveis <span class="count-badge" style="display: inline-grid; margin-left: 8px">{{ $usuarios->count() }}</span></span><span>Consultar diretório</span></summary>
         <div class="directory-content">
             <div class="search-bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3a6.5 6.5 0 1 0 3.98 11.64L19.85 21 21 19.85l-6.36-6.37A6.5 6.5 0 0 0 9.5 3Zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z"/></svg><label for="buscarUsuario" class="sr-only">Buscar usuário</label><input type="search" id="buscarUsuario" placeholder="Buscar por nome ou perfil..."></div>
+            <p id="resultadoDiretorio" role="status" hidden></p>
             <div class="directory-users" id="usuariosDiretorio">
                 @foreach($usuarios as $user)
                     <span class="user-chip" data-user-chip><strong>{{ $user->name }}</strong><span class="tag">{{ $user->role === 'coordenador' ? 'Coordenação' : 'Professor' }}</span></span>
@@ -19,7 +20,7 @@
     </details>
 
     <section class="section">
-        <div class="section-heading"><div><h2>HAEs do semestre</h2><p>Use Ctrl ou Cmd para selecionar mais de um relator.</p></div><span class="count-badge">{{ $haes->count() }}</span></div>
+        <div class="section-heading"><div><h2>HAEs do semestre</h2><p>Marque as pessoas responsáveis por cada HAE.</p></div><span class="count-badge">{{ $haes->count() }}</span></div>
         <div class="reviewer-grid">
             @forelse($haes as $hae)
                 <article class="reviewer-card">
@@ -30,9 +31,11 @@
                     <form method="POST" action="{{ route('direcao.relatores.update', $hae->id) }}">
                         @csrf
                         <input type="hidden" name="versao_relatores" value="{{ $hae->versaoRelatores() }}">
-                        <div class="field"><label for="relatores-{{ $hae->id }}">Relatores responsáveis</label><select id="relatores-{{ $hae->id }}" name="relatores[]" multiple size="5">
-                            @foreach($usuarios as $user)<option value="{{ $user->id }}" {{ $hae->relatores->contains($user->id) ? 'selected' : '' }}>{{ $user->name }} · {{ $user->role === 'coordenador' ? 'Coordenação' : 'Professor' }}</option>@endforeach
-                        </select></div>
+                        <fieldset class="reviewer-options"><legend>Relatores responsáveis</legend>
+                            @foreach($usuarios as $user)
+                                <label><input type="checkbox" name="relatores[]" value="{{ $user->id }}" @checked($hae->relatores->contains($user->id))> {{ $user->name }} · {{ $user->role === 'coordenador' ? 'Coordenação' : 'Professor' }}</label>
+                            @endforeach
+                        </fieldset>
                         <button type="submit" class="button button--small">Salvar atribuição</button>
                     </form>
                 </article>

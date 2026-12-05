@@ -11,6 +11,7 @@
 <body class="app-shell">
     @php($usuarioAtual = auth()->user())
 
+    <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
     <aside class="sidebar" id="appSidebar" aria-label="Navegação principal">
         <a href="{{ route($usuarioAtual->role) }}" class="brand" aria-label="Sistema HAE - início">
             <img src="{{ asset('images/20_anos.png') }}" alt="Fatec Tatuí" class="brand__fatec">
@@ -26,12 +27,6 @@
                 Visão geral
             </a>
 
-            @if($usuarioAtual->role === 'professor')
-                <a href="{{ route('hae.create') }}" class="nav-item {{ request()->routeIs('hae.create') ? 'is-active' : '' }}">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2Z"/></svg>
-                    Nova HAE
-                </a>
-            @endif
 
             @if($usuarioAtual->role === 'direcao')
                 <p class="sidebar__label sidebar__label--spaced">Gestão</p>
@@ -97,7 +92,7 @@
             </div>
         </header>
 
-        <main class="main-content">
+        <main class="main-content" id="conteudo" tabindex="-1">
             @include('components.flash-messages')
             @yield('content')
         </main>
