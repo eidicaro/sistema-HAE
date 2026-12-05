@@ -5,25 +5,36 @@ namespace App\Exports;
 use App\Models\Haes;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Events\AfterSheet;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class HaesExport implements FromCollection, WithColumnWidths, WithEvents, WithHeadings, WithMapping, WithStyles
+class HaesExport implements FromCollection, WithColumnWidths, WithCustomValueBinder, WithEvents, WithHeadings, WithMapping, WithStyles
 {
     protected $semestreId;
 
     public function __construct($semestreId)
     {
         $this->semestreId = $semestreId;
+    }
+
+    public function bindValue(Cell $cell, $value): bool
+    {
+        $id = $cell->getColumn() === 'A' && $cell->getRow() > 1;
+        $cell->setValueExplicit($value, $id ? DataType::TYPE_NUMERIC : DataType::TYPE_STRING);
+
+        return true;
     }
 
     /**

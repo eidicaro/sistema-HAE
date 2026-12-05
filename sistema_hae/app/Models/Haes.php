@@ -84,6 +84,11 @@ class Haes extends Model
         ];
     }
 
+    public function revisaoProposta(): string
+    {
+        return hash('sha256', json_encode([$this->id, $this->only($this->getFillable())], JSON_THROW_ON_ERROR));
+    }
+
     public function relatorios()
     {
         return $this->hasMany(Relatorio::class, 'hae_id');

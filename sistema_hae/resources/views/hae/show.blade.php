@@ -147,6 +147,7 @@
                     <div class="panel__header"><h3>Decisão da direção</h3></div>
                     <div class="panel__body">
                         <form method="POST" action="{{ route('direcao.decisao', $hae->id) }}" class="decision-form">
+                            <input type="hidden" name="revisao_proposta" value="{{ $hae->revisaoProposta() }}">
                             @csrf
                             <div class="field"><label for="comentario-decisao">Comentário</label><textarea id="comentario-decisao" name="comentario" placeholder="Justificativa ou orientação para o professor..."></textarea></div>
                             <div class="decision-actions"><button name="acao" value="aprovada" class="button button--success">Aprovar proposta</button><button name="acao" value="diligencia" class="button button--warning">Solicitar diligência</button><button name="acao" value="recusada" class="button button--secondary">Recusar proposta</button></div>

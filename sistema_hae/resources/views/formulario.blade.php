@@ -31,10 +31,16 @@
                     <input type="hidden" name="semestre_exibido" value="{{ $semestreFormulario?->id }}">
                     <input type="hidden" name="edital_exibido" value="{{ $semestreFormulario?->edital_referencia }}">
                 @endunless
+                @php
+                    $aceite = isset($hae) ? old('edital', $hae->edital_aceito ? '1' : '0') : null;
+                    if (!isset($hae) && $semestreFormulario?->correspondeAoEdital(old('semestre_exibido'), old('edital_exibido'))) {
+                        $aceite = old('edital');
+                    }
+                @endphp
                 <select id="edital" name="edital" required>
                     <option value="">Selecione uma opção</option>
-                    <option value="1" {{ old('edital', isset($hae) && $hae->edital_aceito ? '1' : '') === '1' ? 'selected' : '' }}>Li e estou de acordo</option>
-                    <option value="0" {{ old('edital', isset($hae) && ! $hae->edital_aceito ? '0' : '') === '0' ? 'selected' : '' }}>Não desejo submeter</option>
+                    <option value="1" @selected($aceite === '1')>Li e estou de acordo</option>
+                    <option value="0" @selected($aceite === '0')>Não desejo submeter</option>
                 </select>
             </div>
             @error('edital')<span class="field__error">{{ $message }}</span>@enderror

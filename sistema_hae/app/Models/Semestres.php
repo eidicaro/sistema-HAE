@@ -17,6 +17,12 @@ class Semestres extends Model
         ];
     }
 
+    public function correspondeAoEdital(mixed $semestre, mixed $referencia): bool
+    {
+        return is_scalar($semestre) && (string) $semestre === (string) $this->id
+            && $referencia === $this->edital_referencia;
+    }
+
     // relacionamento
 
     public function haes()

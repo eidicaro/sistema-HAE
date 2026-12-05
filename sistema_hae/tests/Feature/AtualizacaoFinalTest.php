@@ -53,11 +53,111 @@ class AtualizacaoFinalTest extends TestCase
         return $hae->relatorios()->create($this->dados + ['status' => $status]);
     }
 
+    private function campoOculto(string $html, string $nome): string
+    {
+        $doc = new \DOMDocument;
+        $doc->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $valor = (new \DOMXPath($doc))->evaluate("string(//input[@name='$nome']/@value)");
+        $this->assertNotSame('', $valor);
+
+        return $valor;
+    }
+
+    public function test_conflito_reabre_relatorio_vigente_sem_associar_rascunho_a_nova_versao(): void
+    {
+        $hae = $this->hae();
+        $editar = route('relatorio.create', $hae);
+        $enviar = route('relatorio.store', $hae);
+        $campos = ['hae_formulario' => (string) $hae->id] + $this->dados;
+        $this->actingAs($this->autor)->post($enviar, $campos)->assertSessionHasNoErrors();
+        $rel = $hae->fresh()->relatorio;
+        $devolver = route('relatorio.reprovar', $rel);
+        $this->actingAs($this->direcao)->post($devolver)->assertSessionHasNoErrors();
+        $aba = $this->actingAs($this->autor)->get($editar)->assertOk();
+        $versaoAntiga = $this->campoOculto($aba->getContent(), 'versao');
+        $this->post($enviar, ['sumario' => 'Versão conferida', 'versao' => $versaoAntiga] + $campos)->assertSessionHasNoErrors();
+        $this->actingAs($this->direcao)->post($devolver, ['versao' => $rel->eventos()->max('id')])->assertSessionHasNoErrors();
+        $eventos = $rel->eventos()->count();
+        $this->actingAs($this->autor)->from($editar)->post($enviar, ['sumario' => 'Rascunho antigo', 'versao' => $versaoAntiga] + $campos)
+            ->assertRedirect($editar)->assertSessionHasErrors('relatorio');
+        $this->get($editar)->assertOk()->assertSee('Versão conferida')->assertSee('Rascunho antigo')
+            ->assertDontSee('name="versao"', false)->assertSee('Abrir edição atual');
+        $this->assertSame($eventos, $rel->eventos()->count());
+        $atual = $this->get($editar)->assertSee('Versão conferida')->assertDontSee('Rascunho antigo');
+        $versao = $this->campoOculto($atual->getContent(), 'versao');
+        $this->assertNotSame($versaoAntiga, $versao);
+        $this->post($enviar, ['titulo' => '', 'sumario' => 'Texto revisado', 'versao' => $versao] + $campos)->assertSessionHasErrors('titulo');
+        $this->get($editar)->assertSee('Texto revisado')->assertSee('name="versao"', false);
+        $this->post($enviar, ['sumario' => 'Texto revisado', 'versao' => $versao] + $campos)->assertSessionHasNoErrors();
+        $this->assertSame('Texto revisado', $rel->fresh()->sumario);
+        $this->assertSame($eventos + 1, $rel->eventos()->count());
+    }
+
+    public function test_decisao_confere_conteudo_exibido_mesmo_no_mesmo_segundo(): void
+    {
+        $this->freezeTime();
+        $hae = $this->hae('pendente');
+        $rota = route('direcao.decisao', $hae);
+        $detalhe = route('hae.show', $hae);
+        $original = $this->actingAs($this->direcao)->get($detalhe)->assertSee('4h');
+        $versao = $this->campoOculto($original->getContent(), 'revisao_proposta');
+        $this->post($rota, ['acao' => 'diligencia', 'revisao_proposta' => $versao])->assertSessionHasNoErrors();
+        $this->actingAs($this->autor)->put(route('hae.update', $hae), [
+            'titulo' => $hae->titulo, 'tipo_hae_id' => $this->tipo->id, 'edital' => '1',
+            'curso' => $hae->curso, 'carga_horaria' => 7, 'resumo' => $hae->resumo, 'justificativa' => $hae->justificativa,
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($this->direcao);
+        foreach (['aprovada', 'diligencia', 'recusada'] as $acao) {
+            $this->post($rota, ['acao' => $acao, 'revisao_proposta' => $versao])->assertSessionHasErrors('revisao_proposta');
+        }
+        $this->post($rota, ['acao' => 'aprovada'])->assertSessionHasErrors('revisao_proposta');
+        $this->assertDatabaseCount('decisoes', 1);
+        $this->assertSame('pendente', $hae->fresh()->status);
+        $this->assertEquals(0, Haes::totaisCarga()->first()->comprometidas);
+        $revisada = $this->get($detalhe)->assertSee('7h');
+        $this->post($rota, ['acao' => 'aprovada', 'revisao_proposta' => $this->campoOculto($revisada->getContent(), 'revisao_proposta')])->assertSessionHasNoErrors();
+        $this->assertEquals(7, Haes::totaisCarga()->first()->comprometidas);
+    }
+
+    public function test_trocas_de_edital_e_periodo_exigem_novo_aceite_e_preservam_proposta(): void
+    {
+        $this->actingAs($this->autor);
+        $form = route('hae.create');
+        $rota = route('hae.store');
+        $dados = ['tipo_hae_id' => $this->tipo->id, 'edital' => '1', 'curso' => Haes::CURSOS[0],
+            'titulo' => 'Rascunho preservado', 'carga_horaria' => 4, 'resumo' => 'Resumo', 'justificativa' => 'Motivo'];
+        $this->semestre->update(['edital_referencia' => 'Edital A']);
+        $this->get($form)->assertSee('Edital A');
+        $this->semestre->update(['edital_referencia' => 'Edital B']);
+        foreach ([[], ['semestre_exibido' => $this->semestre->id, 'edital_exibido' => 'Edital A']] as $contexto) {
+            $this->from($form)->post($rota, $contexto + $dados)->assertRedirect($form)->assertSessionHasErrors('edital');
+            $this->get($form)->assertSee('Edital B')->assertSee('Rascunho preservado')->assertDontSee('value="1" selected>Li', false);
+        }
+        $this->semestre->update(['ativo' => false]);
+        $novo = Semestres::create(['nome' => '2027/1', 'data_inicio' => '2027-01-01', 'data_fim' => '2027-06-30', 'ativo' => true, 'edital_referencia' => 'Edital B']);
+        $this->post($rota, ['semestre_exibido' => $this->semestre->id, 'edital_exibido' => 'Edital B'] + $dados)->assertSessionHasErrors('edital');
+        $pagina = $this->get($form)->assertSee('Rascunho preservado')->assertDontSee('value="1" selected>Li', false);
+        $this->assertSame((string) $novo->id, $this->campoOculto($pagina->getContent(), 'semestre_exibido'));
+        $this->assertDatabaseCount('haes', 0);
+        $this->post($rota, ['semestre_exibido' => $novo->id, 'edital_exibido' => 'Edital B'] + $dados)->assertSessionHasNoErrors();
+        $novo->update(['edital_referencia' => null]);
+        $this->post($rota, ['semestre_exibido' => $novo->id, 'edital_exibido' => null] + $dados)->assertSessionHasNoErrors();
+        $this->assertSame(['Edital B', null], Haes::orderBy('id')->pluck('edital_referencia')->all());
+    }
+
     private function conferirHoras(): void
     {
         $total = Haes::totaisCarga()->first();
         $this->assertEquals(4, $total->reservadas);
         $this->assertEquals(4, $total->comprometidas);
+    }
+
+    public function test_pdf_da_proposta_sem_subtipo_usa_rotulo_factual(): void
+    {
+        $hae = $this->hae('pendente');
+        $this->assertStringContainsString('Sem subtipo informado', view('hae.pdf', compact('hae'))->render());
+        $pdf = $this->actingAs($this->autor)->get(route('hae.pdf', $hae))->assertOk()->assertDownload();
+        $this->assertStringStartsWith('%PDF-', $pdf->getContent());
     }
 
     public function test_login_com_protecao_csrf_e_cookie_no_subdiretorio(): void
@@ -228,7 +328,8 @@ class AtualizacaoFinalTest extends TestCase
             ['relatorio_enviado', 'enviado', 'Sim'], ['finalizada', 'aprovado', 'Sim'], ['finalizada', null, 'A verificar'],
             ['em_execucao', 'pendente', 'A verificar']] as [$haeStatus,$relStatus,$valor]) {
             $hae = $this->hae($haeStatus);
-            $hae->update(['titulo' => '=Teste', 'resumo' => str_repeat('A', 33000)]);
+            $hae->update(['titulo' => '=Teste', 'resumo' => str_repeat('A', 33000),
+                'mes_1' => '1E3', 'mes_2' => '00123', 'mes_3' => '123456789012345678901234']);
             if ($relStatus) {
                 $this->relatorio($hae, $relStatus);
             }
@@ -247,6 +348,10 @@ class AtualizacaoFinalTest extends TestCase
             $this->assertSame('n', $id->getDataType());
             $this->assertSame('s', $aba->getCell("K$linha")->getDataType());
             $this->assertSame("'=Teste", $aba->getCell("K$linha")->getValue());
+            foreach (['R' => '1E3', 'S' => '00123', 'T' => '123456789012345678901234'] as $coluna => $literal) {
+                $this->assertSame('s', $aba->getCell($coluna.$linha)->getDataType());
+                $this->assertSame($literal, $aba->getCell($coluna.$linha)->getValue());
+            }
             $this->assertStringEndsWith('Texto integral disponível na HAE.', $aba->getCell("M$linha")->getValue());
             $this->assertSame($esperados[$id->getValue()], $aba->getCell("Y$linha")->getValue());
         }
@@ -308,11 +413,11 @@ class AtualizacaoFinalTest extends TestCase
         $hae->relatores()->attach($outro);
         $this->get(route('hae.show', $hae))->assertOk();
         $this->get(route('direcao.exportarcsv'))->assertForbidden();
-        $this->actingAs($this->direcao)->post(route('direcao.decisao', $hae), ['acao' => 'diligencia'])->assertSessionHasNoErrors();
+        $this->actingAs($this->direcao)->post(route('direcao.decisao', $hae), ['acao' => 'diligencia', 'revisao_proposta' => $hae->fresh()->revisaoProposta()])->assertSessionHasNoErrors();
         $this->actingAs($this->autor)->put(route('hae.update', $hae), ['tipo_hae_id' => $this->tipo->id, 'edital' => 1,
             'titulo' => 'Revista', 'curso' => Haes::CURSOS[0], 'carga_horaria' => 4, 'resumo' => 'Síntese', 'justificativa' => 'Justificativa'])->assertSessionHasNoErrors();
         $this->assertSame('pendente', $hae->fresh()->status);
-        $this->actingAs($this->direcao)->post(route('direcao.decisao', $hae), ['acao' => 'recusada'])->assertSessionHasNoErrors();
+        $this->actingAs($this->direcao)->post(route('direcao.decisao', $hae), ['acao' => 'recusada', 'revisao_proposta' => $hae->fresh()->revisaoProposta()])->assertSessionHasNoErrors();
         $this->assertSame('recusada', $hae->fresh()->status);
         $this->assertEquals(0, Haes::totaisCarga()->first()->reservadas);
     }

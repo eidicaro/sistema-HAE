@@ -172,6 +172,7 @@ class HaeWorkflowTest extends TestCase
         ]);
 
         $this->actingAs($professor)->post(route('hae.store'), [
+            'semestre_exibido' => $semestre->id,
             'tipo_hae_id' => $tipo->id,
             'subtipo_hae_id' => $subtipo->id,
             'edital' => '1',
@@ -220,6 +221,7 @@ class HaeWorkflowTest extends TestCase
 
         $this->actingAs($professor)
             ->post(route('hae.store'), [
+                'semestre_exibido' => $semestre->id,
                 'tipo_hae_id' => $tipo->id,
                 'edital' => '1',
                 'curso' => Haes::CURSOS[0],
@@ -460,7 +462,7 @@ class HaeWorkflowTest extends TestCase
         ]);
 
         $this->actingAs($direcao)
-            ->post(route('direcao.decisao', $pendente), ['acao' => 'aprovada'])
+            ->post(route('direcao.decisao', $pendente), ['acao' => 'aprovada', 'revisao_proposta' => $pendente->fresh()->revisaoProposta()])
             ->assertSessionHas('sucesso');
 
         $this->assertDatabaseHas('haes', [

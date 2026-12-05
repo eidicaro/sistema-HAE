@@ -39,7 +39,7 @@
         </tr>
         <tr>
             <td><span class="label">Tipo de HAE</span>{{ $hae->tipoHae->nome ?? 'Não informado' }}</td>
-            <td><span class="label">Subtipo</span>{{ $hae->subtipoHae->nome ?? 'Registro anterior à definição de subtipos' }}</td>
+            <td><span class="label">Subtipo</span>{{ $hae->subtipoHae->nome ?? 'Sem subtipo informado' }}</td>
         </tr>
         <tr>
             <td><span class="label">Curso</span>{{ $hae->curso }}</td>

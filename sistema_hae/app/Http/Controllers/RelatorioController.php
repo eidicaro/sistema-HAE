@@ -8,6 +8,7 @@ use App\Models\RelatorioArquivo;
 use App\Rules\TextoInstitucional;
 use App\Services\EntregaRelatorio;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\File;
@@ -15,18 +16,32 @@ use Illuminate\Validation\ValidationException;
 
 class RelatorioController extends Controller
 {
-    public function create($id)
+    public function create(Request $request, $id)
     {
-        $hae = Haes::withCount('relatorios')->with(['relatorio.arquivos', 'relatorio.eventos', 'relatorio.resultados'])->findOrFail($id);
-        $this->autorizarEnvio($hae);
+        $hae = DB::transaction(function () use ($id) {
+            $hae = Haes::lockForUpdate()->findOrFail($id);
+            $hae->carregarEntregaParaEscrita();
+            $this->autorizarEnvio($hae);
+            $hae->relatorio?->load('arquivos', 'eventos', 'resultados');
 
-        return view('relatorio.create', compact('hae'));
+            return $hae;
+        }, 3);
+
+        $versao = (string) ($hae->relatorio?->eventos->max('id') ?? 0);
+        $anterior = $request->session()->getOldInput();
+        if ($anterior && (($anterior['hae_formulario'] ?? null) !== (string) $hae->id
+            || ! is_scalar($anterior['versao'] ?? null) || (string) $anterior['versao'] !== $versao)) {
+            return view('relatorio.conflito', compact('hae', 'anterior'));
+        }
+
+        return view('relatorio.create', compact('hae', 'versao'));
     }
 
     public function store(Request $request, EntregaRelatorio $entrega, $id)
     {
         $hae = Haes::comEntrega()->findOrFail($id);
         $this->autorizarEnvio($hae);
+        $request->merge(['hae_formulario' => (string) $hae->id]);
 
         $validated = $request->validate([
             'remover_arquivos' => ['nullable', 'array', 'max:11'],

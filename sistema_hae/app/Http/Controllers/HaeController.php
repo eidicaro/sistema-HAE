@@ -99,12 +99,11 @@ class HaeController extends Controller
 
             $this->validarLimite($tipo, $horasUsadas, $validated['carga_horaria']);
 
-            if ($request->has('semestre_exibido') && ((int) $request->input('semestre_exibido') !== $semestre->id
-                || $request->input('edital_exibido') !== $semestre->edital_referencia)) {
-                throw ValidationException::withMessages(['edital' => 'O período ou edital mudou. Reabra o formulário.']);
+            if (! $semestre->correspondeAoEdital($request->input('semestre_exibido'), $request->input('edital_exibido'))) {
+                throw ValidationException::withMessages(['edital' => 'Confira o período e o edital atuais e manifeste novamente seu aceite.']);
             }
             Haes::create([
-                'edital_referencia' => $request->has('semestre_exibido') ? $semestre->edital_referencia : null,
+                'edital_referencia' => $semestre->edital_referencia,
                 'user_id' => auth()->id(),
                 'tipo_hae_id' => $validated['tipo_hae_id'],
                 'subtipo_hae_id' => $subtipo?->id,

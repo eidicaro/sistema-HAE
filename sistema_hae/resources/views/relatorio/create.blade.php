@@ -12,7 +12,8 @@
 @section('content')
     <form method="POST" action="{{ route('relatorio.store', $hae->id) }}" enctype="multipart/form-data" class="form-card">
         @csrf
-        <input type="hidden" name="versao" value="{{ $hae->relatorio?->eventos->max('id') ?? 0 }}">
+        <input type="hidden" name="hae_formulario" value="{{ $hae->id }}">
+        <input type="hidden" name="versao" value="{{ $versao }}">
         <div class="form-card__intro"><h2>Relatório de execução</h2><p>Registre o que foi realizado e anexe os documentos que comprovam a atividade.</p></div>
 
         <section class="form-section">

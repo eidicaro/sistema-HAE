@@ -70,12 +70,16 @@ class DirecaoController extends Controller
     {
         $validated = $request->validate([
             'acao' => ['required', Rule::in(['aprovada', 'recusada', 'diligencia'])],
+            'revisao_proposta' => ['required', 'string', 'size:64'],
             'comentario' => ['nullable', 'string', 'max:10000'],
-        ]);
+        ], ['revisao_proposta.required' => 'Reabra a proposta e confira a versão atual antes de decidir.']);
 
         $hae = DB::transaction(function () use ($id, $validated): Haes {
             $hae = Haes::lockForUpdate()->findOrFail($id);
 
+            if (! hash_equals($hae->revisaoProposta(), $validated['revisao_proposta'])) {
+                throw ValidationException::withMessages(['revisao_proposta' => 'A proposta mudou. Revise o conteúdo atual antes de decidir.']);
+            }
             $hae->carregarEntregaParaEscrita();
             if (! in_array($hae->etapa(), [Haes::STATUS_PENDENTE, Haes::STATUS_DILIGENCIA], true)) {
                 throw ValidationException::withMessages([
