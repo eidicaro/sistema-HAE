@@ -13,7 +13,8 @@ use Illuminate\Support\LazyCollection;
 class DiagnosticarHaes extends Command
 {
     protected $signature = 'hae:diagnosticar {--aplicar : Converte apenas entregas legadas inequívocas}
-        {--lote=200 : HAEs por leitura} {--de-id=1 : Primeira HAE incluída} {--ate-id= : Última HAE incluída} {--arquivos : Confere arquivos privados inclusive arquivados}';
+        {--lote=200 : HAEs por leitura} {--de-id=1 : Primeira HAE incluída} {--ate-id= : Última HAE incluída} {--arquivos : Confere arquivos privados inclusive arquivados}
+        {--estrito : Retorna falha quando restarem pendências}';
 
     protected $description = 'Confere etapas e horas. Registra cada conversão no histórico do relatório.';
 
@@ -135,7 +136,7 @@ class DiagnosticarHaes extends Command
             return self::FAILURE;
         }
 
-        return self::SUCCESS;
+        return $pendencias && $this->option('estrito') ? self::FAILURE : self::SUCCESS;
     }
 
     private function totais(): array

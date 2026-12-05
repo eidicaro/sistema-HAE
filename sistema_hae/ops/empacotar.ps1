@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 function Verificar([string]$passo) {
     if ($LASTEXITCODE -ne 0) { throw "$passo falhou ($LASTEXITCODE)." }
 }
+if ($Destino -notmatch '^[A-Za-z]:[\\/]' -or $Destino -match '(?:^|[\\/])\.\.(?:[\\/]|$)') { throw 'Informe um caminho local absoluto para o pacote.' }
 $destinoFinal = [IO.Path]::GetFullPath($Destino)
 if (!(Test-Path -LiteralPath $destinoFinal -PathType Container)) { throw 'Informe uma pasta existente para o pacote.' }
 Push-Location (Join-Path $PSScriptRoot '..')

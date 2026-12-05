@@ -102,5 +102,6 @@ if ($cenario === 'normal') {
             && DB::table($tabela)->count() === 2, 'Diagnóstico de pares.');
     }
     conferir($hae->fresh()->status === 'em_execucao' && $rel->eventos()->count() === 0, 'Escrita no diagnóstico.');
+    conferir(Artisan::call('hae:diagnosticar', ['--estrito' => true]) === 1, 'Cron deve parar nas pendências históricas.');
 }
 echo "OK: histórico, estrutura e idempotência em $cenario.\n";

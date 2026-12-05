@@ -26,6 +26,13 @@ class DdlHistorico extends Command
             return self::INVALID;
         }
         $arquivo = $this->argument('plano');
+        $pasta = realpath(dirname($arquivo));
+        if (! $pasta || is_link($arquivo)
+            || str_replace('\\', '/', $arquivo) !== str_replace('\\', '/', $pasta.DIRECTORY_SEPARATOR.basename($arquivo))) {
+            $this->error('Informe o caminho absoluto e canônico do manifesto privado.');
+
+            return self::INVALID;
+        }
         $base = DB::connection()->getDatabaseName();
         $lock = 'hae-ddl-'.substr(hash('sha256', $base), 0, 48);
         if ((int) DB::selectOne('SELECT GET_LOCK(?, 0) AS obtido', [$lock])->obtido !== 1) {
