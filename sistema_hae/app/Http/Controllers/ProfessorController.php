@@ -51,7 +51,7 @@ class ProfessorController extends Controller
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', Password::min(6), 'confirmed'],
+            'password' => ['required', Password::min(12), 'confirmed'],
         ]);
 
         User::create([
@@ -97,7 +97,7 @@ class ProfessorController extends Controller
                 'max:255',
                 Rule::unique('users')->ignore($professor->id),
             ],
-            'password' => ['nullable', Password::min(6), 'confirmed'],
+            'password' => ['nullable', Password::min(12), 'confirmed'],
         ]);
 
         $professor->name = trim($request->name);

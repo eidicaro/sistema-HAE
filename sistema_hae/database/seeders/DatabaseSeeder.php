@@ -21,9 +21,9 @@ class DatabaseSeeder extends Seeder
             return;
         }
 
-        if (mb_strlen($password) < 6) {
+        if (mb_strlen($password) < 12) {
             $this->command?->error(
-                'SEED_DIRECAO_PASSWORD deve ter ao menos 6 caracteres.'
+                'SEED_DIRECAO_PASSWORD deve ter ao menos 12 caracteres.'
             );
 
             return;
@@ -31,7 +31,7 @@ class DatabaseSeeder extends Seeder
 
         $email = Str::lower(trim($email));
 
-        User::updateOrCreate(
+        User::firstOrCreate(
             ['email' => $email],
             [
                 'name' => env('SEED_DIRECAO_NAME', 'Direção'),
