@@ -71,6 +71,7 @@ class AtualizacaoFinalTest extends TestCase
         $campos = ['hae_formulario' => (string) $hae->id] + $this->dados;
         $this->actingAs($this->autor)->post($enviar, $campos)->assertSessionHasNoErrors();
         $rel = $hae->fresh()->relatorio;
+        $indicador = $rel->resultados()->create(['campo' => 'Oficinas', 'previsto' => 22, 'realizado' => 19]);
         $devolver = route('relatorio.reprovar', $rel);
         $this->actingAs($this->direcao)->post($devolver)->assertSessionHasNoErrors();
         $aba = $this->actingAs($this->autor)->get($editar)->assertOk();
@@ -78,11 +79,14 @@ class AtualizacaoFinalTest extends TestCase
         $this->post($enviar, ['sumario' => 'Versão conferida', 'versao' => $versaoAntiga] + $campos)->assertSessionHasNoErrors();
         $this->actingAs($this->direcao)->post($devolver, ['versao' => $rel->eventos()->max('id')])->assertSessionHasNoErrors();
         $eventos = $rel->eventos()->count();
-        $this->actingAs($this->autor)->from($editar)->post($enviar, ['sumario' => 'Rascunho antigo', 'versao' => $versaoAntiga] + $campos)
+        $this->actingAs($this->autor)->from($editar)->post($enviar, ['sumario' => 'Rascunho antigo', 'versao' => $versaoAntiga,
+            'indicadores' => [$indicador->id => ['previsto' => '52', 'realizado' => '51']]] + $campos)
             ->assertRedirect($editar)->assertSessionHasErrors('relatorio');
         $this->get($editar)->assertOk()->assertSee('Versão conferida')->assertSee('Rascunho antigo')
+            ->assertSee('Previsto: 22')->assertSee('Realizado: 19')->assertSee('Previsto: 52')->assertSee('Realizado: 51')
             ->assertDontSee('name="versao"', false)->assertSee('Abrir edição atual');
         $this->assertSame($eventos, $rel->eventos()->count());
+        $this->assertEquals(19, $indicador->fresh()->realizado);
         $atual = $this->get($editar)->assertSee('Versão conferida')->assertDontSee('Rascunho antigo');
         $versao = $this->campoOculto($atual->getContent(), 'versao');
         $this->assertNotSame($versaoAntiga, $versao);
