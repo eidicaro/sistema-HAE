@@ -1,6 +1,6 @@
 # Documentação técnica
 
-Esta documentação descreve o comportamento suportado após a revisão de 28/08/2026. Em caso de divergência com comentários antigos no código, estas regras e os testes automatizados são a referência atual.
+Entrada para a versão de 04/12/2026. Comece pelas regras de negócio para trabalhar no fluxo acadêmico. Consulte o roteiro operacional para homologação e publicação na HostGator.
 
 | Documento | Conteúdo |
 |---|---|
@@ -10,6 +10,7 @@ Esta documentação descreve o comportamento suportado após a revisão de 28/08
 | [ROTAS_E_PERMISSOES.md](ROTAS_E_PERMISSOES.md) | Superfície HTTP e matriz de acesso |
 | [DESENVOLVIMENTO.md](DESENVOLVIMENTO.md) | Setup, convenções, testes e checklist de alteração |
 | [SISTEMA_VISUAL.md](SISTEMA_VISUAL.md) | Identidade, componentes de interface e responsividade |
+| [EXPORTACOES_E_ARQUIVOS.md](EXPORTACOES_E_ARQUIVOS.md) | Contrato A–Y, PDF e preservação de anexos |
 | [SEGURANCA.md](SEGURANCA.md) | Controles, configuração de produção, logs, incidentes e riscos residuais |
 | [OPERACAO_E_DEPLOY.md](OPERACAO_E_DEPLOY.md) | Configuração, publicação na HostGator, backup e diagnóstico |
 | [PENDENCIAS.md](PENDENCIAS.md) | Limitações conhecidas e melhorias futuras |

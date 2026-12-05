@@ -1,13 +1,10 @@
-# Sistema HAE — Fatec
+# Sistema de HAE da Fatec Tatuí
 
-Sistema interno para submissão, avaliação, acompanhamento e encerramento de Horas de Atividades Específicas (HAEs).
+Aplicação institucional para submissão de propostas, distribuição de pareceres, controle de horas e avaliação dos relatórios finais. O código Laravel está em `sistema_hae/`.
 
-O código da aplicação Laravel está em [`sistema_hae/`](sistema_hae/README.md). A documentação técnica começa em [`sistema_hae/docs/INDEX.md`](sistema_hae/docs/INDEX.md).
+- [Instalação e verificação local](sistema_hae/README.md)
+- [Índice da documentação técnica](sistema_hae/docs/INDEX.md)
+- [Publicação e retorno por SSH ou cPanel](sistema_hae/docs/OPERACAO_E_DEPLOY.md)
+- [Histórico da atualização](CHANGELOG.md)
 
-## Situação do projeto
-
-- Parte 1 concluída: documentação, formalização de regras, limpeza e correções de manutenção.
-- Parte 2 concluída: identidade institucional, layout compartilhado, painel da direção e responsividade.
-- Parte 3 concluída: autenticação reforçada, anexos restritos, cabeçalhos HTTP, integridade transacional, auditoria e atualização de dependências.
-
-Antes de publicar alterações no ambiente da HostGator, consulte o procedimento em [`sistema_hae/docs/OPERACAO_E_DEPLOY.md`](sistema_hae/docs/OPERACAO_E_DEPLOY.md).
+A versão candidata utiliza Laravel 13 e tem o lock resolvido para PHP 8.3.37. A referência local `release/hae-laravel12` contém o fluxo compatível em Laravel 12.75.0. A homologação e a publicação na HostGator são etapas posteriores.

@@ -61,3 +61,7 @@ Novas funções administrativas devem entrar na sidebar e, se forem frequentes, 
 - `prefers-reduced-motion` reduz transições.
 
 Ao criar uma tela, valide pelo menos em 1440 px, 1024 px, 768 px e 375 px, além de navegação por teclado.
+
+## Pesquisa e navegação por teclado
+
+A direção pode pesquisar o texto dos cartões. Cada coluna atualiza a sua contagem e a região de status informa o resultado global. Os cartões ocultos saem do layout. Na largura de até 900 px, o menu abre pelo botão, direciona o foco para a navegação e fecha com Escape. O link de salto leva ao conteúdo principal. O formulário indica envio em andamento e evita o segundo envio pelo mesmo documento. A elegibilidade da ação também é verificada pelo servidor.

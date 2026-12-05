@@ -2,19 +2,19 @@
 
 ## Visão geral
 
-Aplicação monolítica server-side em Laravel 12. As requisições entram por `routes/web.php`, passam por cabeçalhos defensivos, autenticação e controle de papel, chegam aos controllers, usam modelos Eloquent e renderizam Blade. Não há API pública, SPA, jobs próprios ou integração externa ativa.
+Aplicação monolítica server-side em Laravel 13. As requisições entram por `routes/web.php`, passam por cabeçalhos defensivos, autenticação e controle de papel, chegam aos controllers, usam modelos Eloquent e renderizam Blade. Não há API pública, SPA, jobs próprios ou integração externa ativa.
 
 ## Tecnologias
 
-- PHP 8.2+ e Laravel 12;
+- PHP 8.3.37 de 64 bits e Laravel 13;
 - Blade para HTML;
-- MySQL/MariaDB em produção e SQLite em memória nos testes;
+- MySQL compatível 5.7.44-48 na hospedagem, MySQL 5.7.44, MariaDB e SQLite nos testes isolados;
 - Laravel session/auth para login;
 - filesystem `local` para anexos privados;
 - `maatwebsite/excel` para exportação XLSX;
 - `barryvdh/laravel-dompdf` para geração do PDF individual da proposta;
 - sistema visual unificado em `public/css/app.css`;
-- Vite/Tailwind instalados, mas ainda não são o pipeline principal das telas.
+- Vite valida o build opcional a partir dos assets públicos.
 
 ## Módulos
 
@@ -37,6 +37,8 @@ app/
   Exports/                 exportação XLSX
   Http/Controllers/        casos de uso HTTP
   Http/Middleware/         autorização por papel e cabeçalhos de segurança
+  Services/                transações de entrega e compensação de arquivos
+  Console/Commands/        diagnóstico e reconciliação
   Models/                  entidades e relações Eloquent
 database/migrations/       histórico do esquema
 database/seeders/          criação opcional do acesso inicial
@@ -68,8 +70,11 @@ Professor submete
                                            |
                                   professor envia relatório
                                            |
-                              direção reprova | aprova
+                                  relatorio_enviado
+                                           |
+                              direção devolve | aprova
                                  em_execucao  | finalizada
+                                 (reenvio volta a relatorio_enviado)
 ```
 
 Pareceres são informações de apoio e não alteram o status. A decisão registrada pela direção altera o status e cria uma linha em `decisoes`.
@@ -83,7 +88,7 @@ Pareceres são informações de apoio e não alteram o status. A decisão regist
 - O limite é isolado por tipo pai e semestre; as horas de todos os seus subtipos são somadas.
 - Alterações concorrentes de limite, status e relatório usam transações e locks de linha.
 - Arquivos ficam privados e só saem pelos endpoints autorizados.
-- Reenvio de relatório reaproveita o registro reprovado e substitui resultados/anexos.
+- O reenvio atualiza o relatório devolvido. Somente campos presentes e arquivos explicitamente marcados ou substituídos são alterados. O evento, a HAE e os metadados são gravados na mesma transação.
 
 ## Código removido nesta revisão
 

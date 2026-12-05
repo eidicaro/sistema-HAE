@@ -9,7 +9,8 @@ users 1 ---- N haes N ---- 1 semestres
 users N ---- N haes          via relatores
 users 1 ---- N parecer N --- 1 haes
 users 1 ---- N decisoes N -- 1 haes
-haes  1 ---- 1 relatorios
+haes  1 ---- N relatorios    um vigente esperado, maior ID
+relatorios 1 ---- N relatorio_eventos N ---- 0..1 users
 relatorios 1 ---- N relatorio_arquivos
 relatorios 1 ---- N relatorio_resultados
 ```
@@ -57,15 +58,23 @@ Histórico das decisões da direção. `avaliador_id` referencia `users`. A deci
 
 ### `relatorios`
 
-Relatório de conclusão com textos e status. O código trabalha com o relatório mais recente e impede novos registros após o primeiro, salvo reaproveitamento do reprovado. O banco ainda não possui unique em `hae_id`; ver pendências.
+Relatório de conclusão com textos e status. O maior ID indica o vigente para leitura. Qualquer duplicidade impede avaliação e reenvio. Um reenvio válido reaproveita o mesmo registro. O banco ainda não possui unique em `hae_id`; ver pendências.
 
 ### `relatorio_arquivos`
 
-Metadados de anexos privados: caminho e tipo (`principal` ou `comprovacao`). O conteúdo físico fica no disk Laravel `local`, normalmente `storage/app/private/relatorios` no Laravel 12.
+Metadados de anexos privados: caminho e tipo (`principal` ou `comprovacao`). O conteúdo físico fica no disk Laravel `local`, normalmente `storage/app/private/relatorios` no disco privado. A substituição ou retirada preenche `deleted_at`. O nome original é opcional nos registros anteriores.
 
 ### `relatorio_resultados`
 
 Comparações numéricas por campo, com previsto e realizado.
+
+### `relatorio_eventos`
+
+A migration aditiva de 04/12/2026 registra relatório, autor opcional, ação, estados anterior e novo da HAE, orientação e timestamps. Uma reconciliação de operador registra a conversão sem atribuir a autoria a um professor. Os demais eventos identificam o usuário da sessão. As referências de evento restringem exclusões. `semestres.edital_referencia` e `haes.edital_referencia` guardam a referência configurada e aquela apresentada na submissão.
+
+## Índices e planos
+
+Índices de chaves estrangeiras e pares únicos apoiam as consultas. Em MySQL 5.7.44, com 10.000 linhas sintéticas, 20 semestres e 25 tipos, a soma por semestre e tipo usou interseção dos índices isolados, com estimativa de 19 linhas. Um índice experimental em `(semestre_id,tipo_hae_id,status)` produziu um range com 16 linhas estimadas. A diferença pequena nesta amostra não justifica DDL extra na hospedagem sem conhecer cardinalidade e custo de escrita. Antes de considerar outro índice, obtenha `SHOW INDEX FROM haes` e `EXPLAIN SELECT SUM(carga_horaria) FROM haes WHERE semestre_id=? AND tipo_hae_id=? AND status IN (...)` em uma cópia com distribuição representativa. Substitua as reticências e parâmetros pelos valores do cenário. Compare também semestre com autor ou curso nos painéis. MySQL 5.7 faz commit implícito de DDL. Confira a estrutura e o histórico de migrations após qualquer interrupção.
 
 ## Tabelas de infraestrutura
 

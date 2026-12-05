@@ -11,16 +11,17 @@ Todas as rotas abaixo, exceto início e login, exigem autenticação. O middlewa
 | Nova HAE | `GET /formulario`, `POST /salvar-hae` | professor |
 | Ajuste de HAE | `GET /hae/{id}/edit`, `PUT /hae/{id}` | professor autor; somente diligência |
 | Parecer | `POST /parecer/{hae_id}` | relator ou coordenador autorizado |
-| Relatório | `GET/POST /hae/{id}/relatorio` | professor autor; HAE em execução |
-| Arquivo | `GET /arquivo/{id}/ver|download` | mesma visibilidade da HAE |
+| Relatório | `GET/POST /hae/{id}/relatorio` | professor autor na primeira entrega ou na correção solicitada |
+| Arquivo | `GET /arquivo/{id}/ver` ou `/download` no mesmo prefixo | mesma visibilidade da HAE |
 | Decisão | `POST /direcao/decisao/{id}` | direção |
 | Relatores | `GET/POST /direcao/relatores...` | direção |
-| Avaliação de relatório | `POST /relatorio/{id}/aprovar|reprovar` | direção |
+| Avaliação de relatório | `POST /relatorio/{id}/aprovar` ou `/reprovar` no mesmo prefixo | direção |
 | Resultados | `GET /resultados-dir` | direção |
+| Edital de novas propostas | `PUT /semestres/{semestre}/edital` | direção |
 | Semestres | `/semestres...` | direção |
 | Tipos de HAE | resource `/direcao/tipos-hae...` e toggle | direção |
 | Professores | resource `/direcao/professores...` | direção |
-| Exportação | `GET /direcao/exportar-csv` | direção |
+| Exportação | `GET /direcao/exportar-csv`, alias legado que entrega XLSX | direção |
 
 ## Convenções
 

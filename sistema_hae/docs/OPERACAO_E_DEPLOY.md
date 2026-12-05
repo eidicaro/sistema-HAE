@@ -1,128 +1,76 @@
-# Operação e deploy
+# Operação na HostGator
 
-## Configuração de produção
+## Ambiente e critérios de entrada
 
-Valores mínimos esperados no `.env`:
+Fatec Tatuí utiliza hospedagem compartilhada com cPanel no domínio **fatectatui.com.br**. Foram informados PHP web **8.3.37** e banco MySQL compatível **5.7.44-48**. Extensões confirmadas: ctype, curl, dom, fileinfo, filter, hash, mbstring, openssl, pcre, pdo, pdo_mysql, session, tokenizer, xml, gd, zip, iconv, simplexml, xmlreader e xmlwriter. Terminal, SSH e caminho do PHP CLI ainda dependem da conta de hospedagem.
 
-```dotenv
-APP_NAME="Sistema HAE"
-APP_ENV=production
-APP_DEBUG=false
-APP_URL=https://seu-dominio
-APP_LOCALE=pt_BR
+O lock foi resolvido com `config.platform.php=8.3.37`. O Composer verificou localmente as dependências de produção no PHP **real** 8.3.37 de 64 bits. No servidor, confirme a correspondência do PHP web e do executor administrativo, arquitetura de 64 bits, JSON, libxml, zlib e as extensões acima. O build do provedor pode diferir do MySQL comunitário 5.7.44 usado nos testes. Confira `SELECT VERSION(), @@sql_mode, @@character_set_database, @@collation_database`, InnoDB, privilégios de DDL e limites de recursos em homologação.
 
-DB_CONNECTION=mysql
-DB_HOST=...
-DB_PORT=3306
-DB_DATABASE=...
-DB_USERNAME=...
-DB_PASSWORD=...
+Confirme o subdiretório efetivo antes de definir `APP_URL` e o caminho do cookie. Aponte o domínio ou o alias exclusivamente para `sistema_hae/public`. Mantenha o restante fora da raiz web. Verifique HTTPS, reescrita do Apache, permissão de escrita em `storage` e `bootstrap/cache`, espaço e inodes para o artefato, histórico, anexos e backup. Valide `upload_max_filesize`, `post_max_size`, `max_file_uploads`, memória, tempo de execução e limites do proxy para o conjunto de anexos suportado. Verifique como o provedor restringe e remove caches de opcode durante a troca.
 
-SESSION_DRIVER=database
-SESSION_ENCRYPT=true
-SESSION_SECURE_COOKIE=true
-SESSION_HTTP_ONLY=true
-SESSION_SAME_SITE=lax
-FILESYSTEM_DISK=local
+## Configuração e preparação do pacote
 
-LOG_CHANNEL=daily
-LOG_LEVEL=info
-LOG_DAYS=14
-```
+Preserve o arquivo de ambiente, a chave e os parâmetros de conexão já utilizados. Deixe `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true`, `SESSION_HTTP_ONLY=true`, `SESSION_SAME_SITE=lax`, `SESSION_SERIALIZATION=php` e `FILESYSTEM_DISK=local`. Confira o driver e a criptografia de sessão em uso antes de mudar configurações. Em instalações com canal diário, use `LOG_CHANNEL=daily`, `LOG_LEVEL=info` e `LOG_DAILY_DAYS=14`. A configuração padrão usa `utf8mb4_unicode_ci`, compatível com MySQL 5.7. Preserve o charset/collation já validado da base.
 
-Mantenha `APP_KEY` atual durante atualizações. Trocar a chave invalida sessões e pode tornar dados criptografados ilegíveis. Nunca envie `.env`, dumps ou anexos para o Git.
+1. Registre a revisão atual e a candidata. Homologue o patch em Laravel 12, a leitura dos estados históricos, o fluxo de relatórios, a interface e o upgrade em etapas. As mudanças de leitura e gravação de estados em `a112ee5` devem entrar juntas em janela de manutenção. Consolide publicações somente após validar o conjunto.
+2. Monte o artefato a partir de uma cópia limpa do commit no ambiente de build compatível com o servidor, preferencialmente Linux e PHP 8.3.37 de 64 bits. Na pasta da aplicação execute `composer validate --strict`, `composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction`, `composer check-platform-reqs --lock --no-dev` e `composer audit --locked --no-dev`. Use o lock versionado e revise a saída. Os assets públicos já fazem parte da versão.
+3. Empacote código, `vendor`, assets e arquivos ocultos necessários como `public/.htaccess`. Exclua `.env*`, `.git`, `node_modules`, dados privados, sessões, logs e caches de configuração, views e rotas gerados no build. Preserve os diretórios graváveis necessários. Registre o hash SHA-256 do pacote e do lock para conferência.
+4. Valide em homologação uma restauração conjunta de banco e armazenamento. Bloqueie novas escritas na janela, aguarde requisições pendentes, registre a versão, contagens por semestre/estado, soma por tipo e o número de arquivos/metadados. Faça dump consistente e cópia completa de `storage/app/private` incluindo arquivados, além de cópia protegida da configuração atual. Anote tamanho e hash e mantenha os backups fora da raiz web.
+5. Compare `migrate:status`, `SHOW CREATE TABLE` e `SHOW INDEX` de HAEs, relatórios, arquivos, decisões, usuários, eventos e pivôs com a cópia homologada. Confira nulabilidade, chaves, pares duplicados e tabelas legadas. A migration de dezembro é aditiva. DDL do MySQL 5.7 pode confirmar parte das alterações. Em falha, mantenha a manutenção, inspecione a tabela `migrations` e o esquema físico antes de retomar.
 
-## Estrutura na hospedagem
+## Com terminal ou SSH
 
-- O document root do domínio/subdomínio deve apontar para `sistema_hae/public`.
-- `storage` e `bootstrap/cache` precisam de permissão de escrita pelo PHP.
-- O restante da aplicação não deve ficar publicamente navegável.
-- Os anexos são privados; não crie link público para `storage/app/private`.
+Prepare o novo diretório sem sobrescrever a versão ativa. Use o executável PHP correspondente ao domínio nos comandos abaixo. Conecte a versão candidata à configuração e ao armazenamento privado persistentes. Cada release deve ter cache de bootstrap próprio. Bloqueie o tráfego da aplicação em toda a montagem até a conclusão da conferência.
 
-## Publicação segura
-
-Esta versão adiciona a tabela `subtipo_haes`, a coluna `haes.subtipo_hae_id` e a biblioteca Dompdf. Envie `composer.json` e `composer.lock` junto com o código; o `composer install` e o `php artisan migrate --force` abaixo são obrigatórios.
-
-Antes:
-
-1. faça backup do banco e de `storage/app/private/relatorios`;
-2. registre o commit/versão atualmente publicado;
-3. rode localmente `composer test`, Pint, `php artisan route:list`, `composer audit --locked` e `npm audit --package-lock-only`;
-4. confira migrations pendentes com `php artisan migrate:status`.
-
-Na publicação:
-
-```bash
-php artisan down
-composer install --no-dev --optimize-autoloader
+```sh
+php -v
+php --ini
+php -m
+composer check-platform-reqs --lock --no-dev
+php artisan migrate:status
+php artisan migrate --pretend --force
 php artisan migrate --force
-php artisan optimize:clear
+php artisan hae:diagnosticar --lote=200 --arquivos
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
-php artisan up
 ```
 
-Se a parte alterada passar a depender de Vite, execute `npm ci && npm run build` no processo de build e publique `public/build`. Em hospedagem sem Node, gere os assets fora do servidor.
+Guarde a saída do diagnóstico em arquivo privado. Em manutenção, confronte os totais apresentados com os obtidos antes do DDL e faça a homologação da reconciliação abaixo. Ative a release pelo document root ou mecanismo de troca validado no cPanel. Em instalação com manutenção via Artisan, execute `php artisan up` na montagem correta após a aprovação dos controles. Mantenha o pacote anterior disponível.
 
-Depois, faça um smoke test com cada perfil: login, dashboard, abrir HAE e logout. Para uma versão que altera fluxo, teste também submissão, decisão e relatório com registros de homologação.
+## Alternativa manual pelo cPanel sem SSH
 
-## Backup e restauração
+1. Use o Gerenciador de Arquivos para carregar, verificar e extrair o pacote **fora de public_html**. Confira dotfiles, revisão, hash, estrutura, permissões e a cópia de `vendor`. Use MultiPHP/cPanel para verificar o PHP do domínio, os limites e o document root. Se não houver como apontar somente para `public`, peça ao suporte a montagem segura do subdiretório antes de continuar.
+2. Use a função de backup do painel ou exportação consistente pelo phpMyAdmin, com escritas suspensas, e baixe os arquivos privados pelo canal protegido. Conserve o código anterior e teste a restauração em outra base. Preserve o armazenamento existente na troca. Se a conta impedir links, planeje a cópia verificada da árvore privada na janela, com comparação de quantidades e hashes.
+3. Se o cPanel oferecer **Cron Jobs** e o suporte confirmar o caminho do CLI, use uma tarefa administrativa pontual para os mesmos comandos da seção anterior. Um script fora da raiz web deve executar em diretório absoluto, com `umask 077`, lock exclusivo, interrupção no primeiro erro e registro privado da saída e dos códigos de retorno. Use uma marca por etapa concluída para impedir reexecução após sucesso. Remova a entrada do cron após cada execução. Faça primeiro apenas os controles de versão, extensões e o plano de DDL. Arquive o resultado antes de autorizar a próxima etapa.
+4. Se não existir CLI utilizável por cron, solicite à HostGator a execução assistida de Artisan na release privada. O operador precisa devolver as versões, as saídas de migration, diagnóstico e totais. A interface pública não deve expor scripts PHP administrativos. Sem um meio verificado de executar e conferir as migrations, mantenha a versão atual no ar.
+5. Após as conferências, troque a montagem pelo painel durante a manutenção. Não extraia um ZIP sobre uma árvore que já esteja recebendo requisições. Verifique pelo navegador os três perfis, as URLs, o XLSX e os arquivos antes de liberar o acesso normal.
 
-Um backup completo precisa dos dois conjuntos:
+## Reconciliação e critérios de parada
 
-- dump MySQL/MariaDB;
-- diretório `storage/app/private/relatorios`.
+Primeiro execute `php artisan hae:diagnosticar --arquivos` sem `--aplicar`. A saída identifica candidatas, pares ambíguos, referências órfãs, arquivos ausentes e arquivos sem metadados. O inventário de arquivos é global e pode demorar. O estado e a contagem de cada grupo de horas aparecem antes e depois. Mesmo com retorno zero, toda pendência precisa de avaliação do responsável.
 
-Guardar apenas o banco perde os anexos; guardar apenas arquivos perde os vínculos. Teste restauração periodicamente em ambiente separado.
+Após aprovação, escolha intervalos de IDs existentes. Por exemplo, `php artisan hae:diagnosticar --aplicar --de-id=1 --ate-id=500 --lote=100` limita as HAEs convertidas. `--lote` controla o tamanho da leitura. As verificações de vínculos e os totais são globais. Repita sem `--aplicar` para a mesma faixa e depois para a base inteira. Apenas o par inequívoco `em_execucao` com um único relatório `enviado` muda. O evento registra ID do relatório, estados e instante da operação. A comparação por meio de `relatorio_id → relatorios.hae_id` identifica as HAEs afetadas. A data de reconciliação não corresponde à data histórica da entrega.
 
-## Gestão de contas privilegiadas
+Interrompa se houver divergência de horas ou contagens, DDL inesperado, perda de acesso a arquivos, lock prolongado, falha de espaço, permissões insuficientes ou resultado diferente do ensaio. Compare antes e depois por semestre e tipo. Não avance para as faixas seguintes até esclarecer a diferença.
 
-A interface administra somente professores. O primeiro usuário de direção é criado pelo seeder a partir de `SEED_DIRECAO_*`. Coordenadores ainda precisam ser cadastrados por um administrador técnico, por exemplo no Tinker:
+## Homologação e retorno
 
-```php
-App\Models\User::create([
-    'name' => 'Nome do coordenador',
-    'email' => 'coordenacao@fatec.sp.gov.br',
-    'password' => 'senha-temporaria-forte',
-    'role' => App\Models\User::ROLE_COORDENADOR,
-    'curso' => App\Models\Haes::CURSOS[0],
-]);
-```
+- Professor: login por e-mail, área própria, diligência, submissão sem saldo visível, primeira entrega, devolução com orientação, reenvio de texto e confirmação do anexo anterior.
+- Coordenação: curso e atribuições, total atribuído e pendências, um parecer por pessoa e HAE. Confira o bloqueio fora do escopo.
+- Direção: decisão com limite, fila de enviados, aprovação, PDF, XLSX com A–Y, busca sem correspondências e cadastro de edital. Valide negações de acesso e a volta do foco no menu móvel.
+- Confira HTTPS, cookie, CSRF, login/logout, arquivos ativos e arquivados, prefixo do domínio, logs, espaço e cache. Use registros de homologação para operações com escrita.
+- Para regressão exclusiva do framework, suspenda escritas e retorne código e `vendor` juntos à referência `release/hae-laravel12` (`73056be`), mantendo esquema, chave, banco e arquivos atuais. Recrie caches da release e repita os controles. Essa versão entende o novo status, os eventos e os arquivos arquivados.
+- Antes de reverter para qualquer versão anterior ao novo fluxo, inventarie entregas, decisões e documentos posteriores ao corte. Código antigo pode voltar a expor anexos arquivados ou calcular horas incorretamente. Priorize uma correção compatível ou retorno ao Laravel 12 compatível. Uma restauração integral exige reconciliar e preservar as escritas posteriores, backup atual adicional e autorização da instituição.
+- O método `down()` da migration de dezembro bloqueia a retirada do histórico. Nenhuma publicação rotineira deve usar `migrate:fresh`, `db:wipe` ou rollback de dados.
 
-Use o nome de curso exatamente como definido em `Haes::CURSOS` e entregue a senha por canal adequado. A validação atual exige somente 6 caracteres para manter compatibilidade com as contas existentes. Evite usar CPF como senha permanente: ele é um dado pessoal previsível e não um segredo.
+## Diagnóstico rápido
 
-## Rollback
-
-Se a versão falhar:
-
-1. coloque a aplicação em manutenção;
-2. restaure a versão de código anterior;
-3. restaure banco e anexos se a migration ou a gravação de dados não for compatível;
-4. limpe e reconstrua caches;
-5. valide e retire a manutenção.
-
-Não use `migrate:rollback` automaticamente: migrations podem remover dados. Prefira migration corretiva ou restauração validada.
-
-## Diagnóstico
-
-| Sintoma | Verificação |
+| Sintoma | Conferência |
 |---|---|
-| erro 500 | `storage/logs/laravel.log`, permissões, `APP_KEY`, versão PHP |
-| CSS/imagens ausentes | document root em `public`, URL e paths dos assets |
-| login não persiste | tabela `sessions`, cookie/domain, HTTPS e permissões do banco |
-| erro 419 | sessão, domínio do cookie, HTTPS, cache de configuração e token CSRF |
-| arquivo 404 | existência em `storage/app/private/relatorios` e vínculo no banco |
-| rota antiga | `php artisan optimize:clear` e novo `route:cache` |
-| tela sem HAEs | semestre ativo e vínculo de curso/usuário |
-| limite inesperado | tipo pai, semestre, status e cargas das HAEs reservadas em todos os seus subtipos |
-| PDF não é gerado | `composer install`, extensão PHP `mbstring`, permissões de `storage` e logs da aplicação |
-
-## Tarefas recorrentes
-
-- monitorar tamanho de logs e anexos;
-- verificar backups;
-- revisar usuários e semestre ativo no início de cada período;
-- desativar tipos e subtipos antigos em vez de excluir os que possuem histórico;
-- acompanhar versões suportadas de PHP, Laravel e dependências antes de atualizar.
-- executar `composer audit --locked` e `npm audit --package-lock-only` ao menos mensalmente e antes de cada publicação.
+| 419 ou volta ao login | HTTPS, token, domínio e path do cookie, nome/driver de sessão, APP_KEY e relógio |
+| CSS ou rotas quebrados | prefixo completo em APP_URL, document root, .htaccess e reescrita |
+| Upload recusado ou vazio | quota, permissões, extensão fileinfo, limites de upload/POST e timeout |
+| PDF ou XLSX falha | pacote vendor do lock, módulos do PHP web, diretórios temporários, memória e logs privados |
+| Falha em DDL | código de erro, privilégios, espaço, tabelas efetivamente criadas e histórico de migrations |
+| Entrega em A verificar | IDs do diagnóstico, contagem de relatórios e par de estados, depois conferência com acervo |

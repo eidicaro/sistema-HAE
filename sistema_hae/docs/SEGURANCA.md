@@ -1,136 +1,21 @@
-# Segurança
+# Segurança e acesso
 
-## Escopo da revisão
+## Contas e sessões
 
-Esta revisão considera o Sistema HAE uma aplicação interna, mas publicada na internet. Isso reduz a quantidade de usuários legítimos, porém não elimina tentativas automatizadas contra o login, arquivos maliciosos, abuso de uma conta válida ou falhas de configuração da hospedagem.
+O login usa e-mail, senha e perfil. O limitador aplica cinco tentativas por minuto por e-mail/IP e vinte por IP. Em falha, a resposta é genérica. A aplicação regenera a sessão no login e a invalida no logout. A direção pode cadastrar professores e trocar suas senhas. A política de doze caracteres se aplica a credenciais novas. O bootstrap de direção mantém contas preexistentes, inclusive se o papel for diferente. O gestor deve verificar privadamente eventuais credenciais históricas expostas, trocá-las individualmente e revogar as sessões afetadas.
 
-O objetivo é uma proteção proporcional ao uso institucional. Não foram incluídos MFA, recuperação de senha, antivírus de anexos, auditoria imutável nem uma infraestrutura dedicada.
+Preserve `APP_KEY`, o nome do cookie, o prefixo do cache e a configuração vigente do driver durante o upgrade. A aplicação mantém `SESSION_SERIALIZATION=php` para ler sessões anteriores. Uma migração para JSON exigiria programar nova autenticação. O cache da aplicação restringe a desserialização de objetos. Em HTTPS, utilize cookie seguro, HttpOnly, SameSite Lax e caminho compatível com a montagem. Os formulários Blade usam o middleware web e tokens CSRF. Conserve a limitação de acesso ao arquivo de ambiente, aos caches e às sessões.
 
-## Controles implementados
+## Acesso e armazenamento
 
-### Autenticação e sessão
+O middleware verifica o papel. Os controllers verificam autoria, curso ou atribuição antes de exibir a HAE, gerar PDF ou servir um anexo. O professor só envia a própria entrega. A direção avalia o relatório vigente e toma as decisões. O servidor revisa a etapa e a versão sob lock antes da escrita. O saldo de horas fica restrito aos perfis administrativos pertinentes. O detalhe acadêmico dos papéis está em [Rotas e permissões](ROTAS_E_PERMISSOES.md).
 
-- login limitado a 5 tentativas por minuto por combinação de e-mail e IP e a 20 por minuto por IP;
-- mensagem genérica para credencial incorreta ou escolha do perfil errado, evitando confirmar a existência e o papel de uma conta;
-- regeneração do identificador de sessão após login e invalidação completa no logout ou na tentativa pelo perfil errado;
-- senha nova com no mínimo 6 caracteres, sem regra de composição, por compatibilidade com as contas atuais;
-- e-mails de contas criadas pela direção normalizados em minúsculas;
-- eventos de login, falha e logout registrados sem gravar senha nem e-mail em texto puro.
+Os uploads passam por validação de extensão e MIME. Os arquivos ficam no disco privado e os nomes originais apresentados são escapados pelo Blade. Os dados de planilha passam por proteção contra fórmulas. Respostas autenticadas usam cache privado e cabeçalhos defensivos. Somente `public` pode ser servido pelo servidor web. Nunca coloque uploads privados, dumps ou arquivos de ambiente sob o document root.
 
-As senhas existentes continuam válidas. A regra é aplicada somente ao criar ou trocar uma senha. CPF atende tecnicamente ao mínimo por possuir 11 dígitos, mas é um dado pessoal previsível e não deve ser considerado uma senha forte ou permanente.
+## Auditoria e resposta
 
-### Autorização
+Os logs registram autenticação, decisões, atribuições e acesso a arquivos. A tabela `relatorio_eventos` registra a nova trilha de entregas e avaliações junto da transação. Orientação da direção e autores são dados de acesso restrito. O comando de diagnóstico pode imprimir IDs e caminhos. Use saída privada fora da raiz web. A retenção do canal diário é configurada por `LOG_DAILY_DAYS`.
 
-As rotas usam sessão autenticada e middleware por papel. Além disso, as operações sensíveis verificam o vínculo com a HAE:
+Em incidente, preserve logs, eventos e backups do período, revogue as sessões da conta envolvida e coordene a remediação com a instituição. A exclusão de usuário não deve ser utilizada para revogar acesso. O aplicativo impede excluir professor com histórico referenciado. Exclusões SQL diretas ainda podem acionar cascatas antigas.
 
-- professor altera e envia relatório somente da própria HAE;
-- relator consulta apenas HAE atribuída;
-- coordenador consulta HAEs do próprio curso ou atribuídas a ele;
-- direção executa decisões, cadastros administrativos, avaliações e exportação;
-- download e visualização de anexos repetem a autorização da HAE correspondente.
-
-Essas verificações no servidor são obrigatórias; ocultar um botão na interface não é considerado autorização.
-
-### Entradas, anexos e exportação
-
-- textos são renderizados pelo escape padrão do Blade;
-- campos de texto e coleções possuem limites coerentes com o banco;
-- anexos ficam no disco privado `local`, fora de `public`;
-- são aceitos apenas PDF, JPG/JPEG, PNG, DOC/DOCX, ODT e XLS/XLSX;
-- cada arquivo pode ter até 10 MB e cada relatório aceita até 10 comprovações;
-- MIME detectado pelo conteúdo e extensão informada precisam ser permitidos;
-- somente PDF e imagens permitidas abrem no navegador; documentos Office/OpenDocument são forçados para download;
-- valores iniciados por `=`, `+`, `-` ou `@` são neutralizados antes da exportação para impedir injeção de fórmulas na planilha.
-
-O atributo `accept` do formulário é apenas uma orientação ao navegador. A validação efetiva ocorre no servidor.
-
-### Integridade e concorrência
-
-Submissão, reenvio após diligência, aprovação de HAE e avaliação de relatório usam transações e bloqueios de linha. Isso impede que duas requisições simultâneas consumam o mesmo saldo de carga horária ou avaliem o mesmo relatório duas vezes.
-
-### Respostas HTTP e navegador
-
-O middleware global adiciona:
-
-- Content Security Policy;
-- bloqueio de enquadramento por outros sites;
-- `nosniff` para tipos de conteúdo;
-- política de referência restrita;
-- bloqueio de câmera, microfone e geolocalização;
-- `Cache-Control: no-store, private` nas páginas autenticadas;
-- HSTS quando a requisição é reconhecida como HTTPS.
-
-O JavaScript próprio foi movido para `public/js/app.js`, permitindo bloquear scripts inline. Estilos inline ainda são liberados pela CSP porque algumas barras de progresso usam largura dinâmica.
-
-### Dependências
-
-Em 28/08/2026, o lock PHP foi atualizado de Laravel 12.55.1 para 12.68.0, com as atualizações compatíveis de Guzzle, Symfony e demais pacotes. A auditoria passou de 33 avisos em 11 pacotes para nenhum aviso conhecido. O `package-lock.json` foi criado e a auditoria npm também terminou sem vulnerabilidades conhecidas.
-
-Repita regularmente:
-
-```bash
-composer audit --locked
-npm audit --package-lock-only
-```
-
-Uma auditoria sem avisos significa apenas que não havia vulnerabilidade conhecida nas bases consultadas naquele momento.
-
-## Configuração obrigatória em produção
-
-Use HTTPS e ajuste o `.env` da HostGator:
-
-```dotenv
-APP_ENV=production
-APP_DEBUG=false
-APP_URL=https://seu-dominio
-
-SESSION_DRIVER=database
-SESSION_ENCRYPT=true
-SESSION_SECURE_COOKIE=true
-SESSION_HTTP_ONLY=true
-SESSION_SAME_SITE=lax
-
-LOG_CHANNEL=daily
-LOG_LEVEL=info
-LOG_DAYS=14
-```
-
-Depois da alteração, execute `php artisan optimize:clear` e `php artisan config:cache`.
-
-Se a HostGator encerrar o HTTPS em um proxy, confirme que o Laravel reconhece a requisição como segura. Caso contrário, HSTS e o cookie `Secure` podem não funcionar corretamente. Não habilite proxies confiáveis de forma ampla sem conhecer os endereços usados pela hospedagem.
-
-Além disso:
-
-1. a raiz pública do domínio deve apontar somente para `public`;
-2. `.env`, `vendor`, `storage` e o código PHP não podem ser servidos como arquivos estáticos;
-3. mantenha `storage/app/private/relatorios` sem link público;
-4. proteja o painel da hospedagem e o banco com senhas diferentes e fortes;
-5. mantenha backup conjunto do banco e dos anexos;
-6. revise usuários e logs periodicamente.
-
-## Logs e resposta a incidente
-
-São registrados login, falha de login, logout, atribuição de relatores, decisão, envio/avaliação de relatório e acesso a anexos. Os registros ficam nos logs do Laravel e não substituem uma trilha de auditoria imutável.
-
-Ao suspeitar do comprometimento de uma conta:
-
-1. troque a senha da conta;
-2. remova as sessões dela na tabela `sessions`;
-3. examine `storage/logs` e os registros alterados no período;
-4. preserve uma cópia dos logs antes de fazer limpeza;
-5. se arquivos ou banco foram afetados, retire o sistema do ar e restaure um backup validado.
-
-Não exclua uma conta apenas para bloquear acesso: as chaves estrangeiras atuais podem apagar HAEs e histórico em cascata.
-
-## Limitações aceitas e próximos controles
-
-- não há MFA, expiração forçada, bloqueio/desativação de conta, recuperação ou troca obrigatória da senha inicial;
-- a regra mínima de 6 caracteres e o eventual uso de CPF foram aceitos por compatibilidade operacional, com risco maior de adivinhação;
-- anexos não passam por antivírus; tipos e tamanhos são validados, mas documentos permitidos ainda devem ser tratados como não confiáveis;
-- a trilha de auditoria está em arquivos de log e pode ser alterada por quem controla a hospedagem;
-- a exportação inclui dados pessoais necessários ao trabalho da direção;
-- não foi realizado teste de invasão nem revisão da configuração real da HostGator;
-- exclusões em cascata de usuários precisam ser redesenhadas antes de permitir exclusão de coordenadores ou direção;
-- é recomendável auditar relatórios duplicados antes de criar uma restrição única retroativa em `relatorios.hae_id`.
-
-Para o porte atual, esses itens são riscos residuais administráveis. Reavalie MFA, antivírus e auditoria dedicada se o sistema passar a armazenar documentos sensíveis, receber muitos usuários ou ser integrado a outros serviços.
+Rode `composer audit --locked` e `npm audit` antes de publicar. Os resultados representam a base de avisos da data da consulta. MFA, recuperação de senha, varredura antivírus e armazenamento imutável de eventos não fazem parte desta versão.

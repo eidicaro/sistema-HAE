@@ -46,7 +46,7 @@
 - Resultados esperados, indicadores, planejamento dos meses 1 a 5 e horários da HAE compõem o formulário institucional e são opcionais para compatibilidade com registros legados.
 - Nova HAE começa como `pendente`.
 
-O texto do edital ainda está fixo na view e deve ser parametrizado em uma evolução futura.
+A direção pode informar a referência do edital em Semestres. A proposta guarda a referência exibida no novo formulário. Sem referência, o aceite é genérico. Propostas antigas permanecem com sua evidência original. Uma troca de edital ou de período durante o preenchimento exige reabrir o formulário.
 
 ## Estados da HAE
 
@@ -54,7 +54,8 @@ O texto do edital ainda está fixo na view e deve ser parametrizado em uma evolu
 |---|---|---|
 | `pendente` | aguarda decisão | `com_diligencia`, `recusada`, `em_execucao` |
 | `com_diligencia` | autor deve ajustar | `pendente` após reenvio |
-| `em_execucao` | autorizada e em andamento | `finalizada` após relatório aprovado; permanece após reprovação |
+| `em_execucao` | sem relatório ou com correção solicitada | `relatorio_enviado` no envio ou reenvio |
+| `relatorio_enviado` | relatório `enviado` aguardando avaliação | `em_execucao` com relatório `reprovado` ou `finalizada` com relatório `aprovado` |
 | `finalizada` | relatório aprovado | terminal |
 | `recusada` | submissão recusada | terminal |
 
@@ -65,9 +66,9 @@ Decisão só pode ser aplicada a `pendente` ou `com_diligencia`. Todo reenvio da
 - O limite está somente em `tipo_haes.limite`; subtipos não possuem limite individual.
 - É calculado separadamente para cada combinação de tipo pai e semestre.
 - Toda HAE consome horas do tipo pai, portanto HAEs de subtipos diferentes concorrem pelo mesmo limite.
-- Para impedir excesso já na submissão, reservam carga: `pendente`, `com_diligencia`, `em_execucao` e `finalizada`.
+- Para impedir excesso já na submissão, reservam carga: `pendente`, `com_diligencia`, `em_execucao`, `relatorio_enviado` e `finalizada`.
 - `recusada` não reserva carga.
-- Na decisão de aprovação, a direção confirma o total já comprometido em `em_execucao` e `finalizada` no mesmo semestre.
+- Na decisão de aprovação, a direção confirma o total já comprometido em `em_execucao`, `relatorio_enviado` e `finalizada` no mesmo semestre.
 - Ao editar uma HAE, a própria carga anterior é excluída do somatório antes da validação.
 - Submissão, edição e aprovação bloqueiam os registros envolvidos durante a transação para evitar consumo simultâneo do mesmo saldo.
 - Quando o limite é excedido, o professor recebe somente a informação de que a carga solicitada ultrapassou o limite; o saldo restante não é revelado.
@@ -80,12 +81,10 @@ Tipos e subtipos em uso não podem ser excluídos. Eles devem ser desativados pa
 - O PDF contém os dados da proposta e as perguntas institucionais, mas não inclui pareceres, decisões ou anexos do relatório.
 - O nome do arquivo é sanitizado e inclui o identificador da HAE.
 
-Essa regra evita receber mais propostas do que o teto, mas pode bloquear novas submissões enquanto propostas pendentes ainda reservam horas. Se a instituição preferir concorrência entre propostas, a regra deve ser alterada explicitamente e acompanhada de testes.
-
 ## Pareceres e relatores
 
 - Direção pode atribuir usuários com papel professor ou coordenador.
-- A atribuição usa sincronização: a nova seleção substitui a anterior.
+- A seleção substitui as atribuições anteriores. O formulário leva a versão dos IDs exibidos e pede nova leitura se outro usuário a modificou.
 - Cada usuário pode ter no máximo um vínculo e um parecer por HAE em instalações novas.
 - Parecer exige comentário e não muda o status.
 
@@ -93,16 +92,16 @@ Essa regra evita receber mais propostas do que o teto, mas pode bloquear novas s
 
 - Só o autor envia, e apenas quando a HAE está em execução.
 - Título, sumário e principais resultados são obrigatórios.
-- Cada arquivo aceita no máximo 10 MiB; são aceitos até dez comprovantes por envio.
+- Cada arquivo aceita no máximo 10 MiB; o relatório admite até dez comprovantes ativos após aplicar as alterações.
 - Os formatos permitidos são PDF, JPG/JPEG, PNG, DOC/DOCX, ODT e XLS/XLSX.
 - Somente PDF e imagens são exibidos no navegador; os demais formatos são baixados.
 - Um relatório `enviado` aguarda direção e não pode ser reenviado.
 - Reprovação devolve a HAE para `em_execucao` e habilita o reenvio.
-- Reenvio substitui textos, resultados e anexos antigos; os arquivos substituídos são apagados do disco.
+- No reenvio, os quantitativos e anexos omitidos são preservados. Substituir o principal ou marcar um arquivo arquiva o vínculo anterior. O disco mantém os documentos históricos. Cada envio, reenvio, devolução e aprovação registra responsável e hora. A direção pode incluir orientação opcional.
 - Aprovação muda relatório para `aprovado` e HAE para `finalizada` em uma única transação.
 
 ## Exclusões
 
-- Professor com HAE vinculada não pode ser excluído pela interface.
+- Autoria, parecer, atribuição vigente, decisão ou participação nos eventos impedem excluir o professor. A verificação ocorre com lock na conta.
 - Tipo ou subtipo com HAE vinculada não pode ser excluído; deve ser desativado.
 - Exclusões em cascata existentes no banco são documentadas em `BANCO_DE_DADOS.md`, mas não devem ser acionadas manualmente em produção sem backup.
