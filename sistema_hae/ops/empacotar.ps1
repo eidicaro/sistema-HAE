@@ -20,7 +20,7 @@ try {
     $tempBuild = New-Item -ItemType Directory (Join-Path ([IO.Path]::GetTempPath()) ('hae-pacote-'+[guid]::NewGuid()))
     $arvore = New-Item -ItemType Directory (Join-Path $tempBuild.FullName 'release')
     $tar = Join-Path $tempBuild.FullName 'fonte.tar'
-    git archive --format=tar -o $tar "${revisao}:sistema_hae" app artisan bootstrap composer.json composer.lock config database/migrations database/seeders/DatabaseSeeder.php public resources/views routes storage ops/cron.php
+    git -C .. archive --format=tar -o $tar "${revisao}:sistema_hae" app artisan bootstrap composer.json composer.lock config database/migrations database/seeders/DatabaseSeeder.php public resources/views routes storage ops/cron.php
     Verificar 'Exportação Git'
     tar -xf $tar -C $arvore.FullName
     Verificar 'Extração'
