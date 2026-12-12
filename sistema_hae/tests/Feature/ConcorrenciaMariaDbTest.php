@@ -15,7 +15,7 @@ class ConcorrenciaMariaDbTest extends TestCase
 {
     use DatabaseTruncation;
 
-    public function test_duas_conexoes_disputam_a_mesma_carga_e_a_mesma_entrega(): void
+    public function test_duas_conexoes_disputam_a_mesma_carga_entrega_e_aprovacao_do_relatorio(): void
     {
         if (DB::getDriverName() !== 'mysql') {
             $this->markTestSkipped('Locks InnoDB são exercitados em MySQL ou MariaDB.');
@@ -41,6 +41,15 @@ class ConcorrenciaMariaDbTest extends TestCase
         $this->assertDatabaseCount('relatorios', 1);
         $this->assertDatabaseCount('relatorio_eventos', 1);
         $this->assertSame('relatorio_enviado', $ativa->fresh()->status);
+
+        $relatorio = $ativa->relatorio()->firstOrFail();
+        $uri = "/relatorio/$relatorio->id/aprovar";
+        $this->disputar([$uri, $uri], $direcao, 'aprovacao', fn () => Haes::lockForUpdate()->findOrFail($ativa->id));
+        $this->assertSame(Haes::STATUS_FINALIZADA, $ativa->fresh()->status);
+        $this->assertSame(['envio', 'aprovacao'], $relatorio->eventos()->pluck('acao')->all());
+        $this->assertDatabaseHas('relatorio_eventos', [
+            'relatorio_id' => $relatorio->id, 'acao' => 'aprovacao', 'user_id' => $direcao->id, 'parecer' => 'Conferido pela Direção.',
+        ]);
     }
 
     private function disputar(array $uris, User $usuario, string $acao, callable $bloquear): void

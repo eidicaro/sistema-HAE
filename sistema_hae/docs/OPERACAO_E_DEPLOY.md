@@ -88,3 +88,85 @@ Interrompa se houver divergência de horas ou contagens, DDL inesperado, perda d
 | PDF ou XLSX falha | pacote vendor do lock, módulos do PHP web, diretórios temporários, memória e logs privados |
 | Falha em DDL | código de erro, privilégios, espaço, tabelas efetivamente criadas e histórico de migrations |
 | Entrega em A verificar | IDs do diagnóstico, contagem de relatórios e par de estados, depois conferência com acervo |
+
+## Atualização incremental de 12/12/2026
+
+### Conferência inicial
+
+1. Confirme no cPanel o commit da aplicação em uso e o diretório Laravel apontado pelo `index.php` público. A lista incremental parte de `f2d90646082abe879dc318d95f9f11f23ab3d018`. Confira o registro da publicação. Se a revisão for outra, obtenha o diff contra a revisão efetiva antes de usar a lista.
+2. Use a raiz Laravel ativa, onde estão `artisan`, `app/` e `resources/`. Na montagem privada documentada acima, essa raiz é `/home1/fatec347/hae_admin/releases/REVISAO/`. `/home1/fatec347/public_html/hae/` é o ponto de entrada web documentado. Use o Gerenciador de Arquivos para a cópia privada se a conta FTPS for restrita à pasta de recebimento.
+3. Ensaie em uma cópia isolada. Na janela da HAE, suspenda escritas e guarde fora da web os arquivos a substituir e um backup do banco HAE. Selecione esse banco no phpMyAdmin e siga os blocos abaixo em ordem.
+
+### SQL manual no phpMyAdmin
+
+**1. Conferir antes.** Confirme o banco, a versão 5.7, a tabela InnoDB com charset `utf8mb4` e as referências de `relatorio_eventos` para `relatorios` e `users`. A consulta de migrations deve mostrar uma linha de `2026_12_04_000001_preserve_report_history` e a consulta de coluna deve retornar zero linhas para uma primeira aplicação. Guarde as contagens para comparação.
+
+```sql
+SELECT DATABASE() AS banco, VERSION() AS versao;
+SHOW CREATE TABLE `relatorio_eventos`;
+SELECT `migration`, `batch`
+FROM `migrations`
+WHERE `migration` IN (
+    '2026_12_04_000001_preserve_report_history',
+    '2026_12_12_000001_add_parecer_to_relatorio_eventos_table'
+);
+SHOW COLUMNS FROM `relatorio_eventos` LIKE 'parecer';
+SELECT `acao`, COUNT(*) AS eventos, MIN(`id`) AS primeiro_id, MAX(`id`) AS ultimo_id
+FROM `relatorio_eventos` GROUP BY `acao` ORDER BY `acao`;
+```
+
+**2. Acrescentar a coluna.** Execute este bloco quando a migration anterior estiver registrada e a coluna e o novo registro em `migrations` estiverem ausentes. O MySQL 5.7 confirma o DDL implicitamente. Se uma tentativa tiver sido interrompida depois de adicionar a coluna, prossiga na etapa 3 após conferir sua definição. Se já houver registro da nova migration, confira as etapas 3 e 5.
+
+```sql
+ALTER TABLE `relatorio_eventos` ADD COLUMN `parecer` TEXT NULL;
+```
+
+**3. Conferir o esquema e os dados.** Confirme `DATA_TYPE = text`, `IS_NULLABLE = YES` e charset `utf8mb4`. Na primeira aplicação, as contagens e os IDs devem coincidir com o bloco 1 e `com_parecer` deve ser zero. Em caso de divergência, mantenha a janela e apure o estado antes de registrar a migration.
+
+```sql
+SELECT `COLUMN_NAME`, `DATA_TYPE`, `IS_NULLABLE`, `CHARACTER_SET_NAME`
+FROM `information_schema`.`COLUMNS`
+WHERE `TABLE_SCHEMA` = DATABASE()
+  AND `TABLE_NAME` = 'relatorio_eventos' AND `COLUMN_NAME` = 'parecer';
+SELECT `acao`, COUNT(*) AS eventos, MIN(`id`) AS primeiro_id, MAX(`id`) AS ultimo_id,
+       COUNT(`parecer`) AS com_parecer
+FROM `relatorio_eventos` GROUP BY `acao` ORDER BY `acao`;
+```
+
+**4. Registrar a migration manual.** Execute depois da conferência, sem outro executor de migrations ativo. O comando usa o próximo lote e acrescenta a linha uma única vez.
+
+```sql
+INSERT INTO `migrations` (`migration`, `batch`)
+SELECT '2026_12_12_000001_add_parecer_to_relatorio_eventos_table',
+       COALESCE(MAX(`batch`), 0) + 1
+FROM `migrations`
+HAVING COUNT(CASE WHEN `migration` = '2026_12_12_000001_add_parecer_to_relatorio_eventos_table' THEN 1 END) = 0
+   AND COUNT(CASE WHEN `migration` = '2026_12_04_000001_preserve_report_history' THEN 1 END) = 1
+   AND EXISTS (
+       SELECT 1 FROM `information_schema`.`COLUMNS`
+       WHERE `TABLE_SCHEMA` = DATABASE()
+         AND `TABLE_NAME` = 'relatorio_eventos' AND `COLUMN_NAME` = 'parecer'
+         AND `DATA_TYPE` = 'text' AND `IS_NULLABLE` = 'YES' AND `CHARACTER_SET_NAME` = 'utf8mb4'
+   );
+```
+
+**5. Conferir o registro.** Deve haver exatamente uma linha, com o nome sem `.php`. Após enviar a migration, o Artisan passa a exibi-la como executada.
+
+```sql
+SELECT `migration`, `batch`
+FROM `migrations`
+WHERE `migration` = '2026_12_12_000001_add_parecer_to_relatorio_eventos_table';
+```
+
+### Arquivos, cache e testes no cPanel
+
+1. Com o banco conferido, envie os arquivos de produção do diff para os caminhos correspondentes na raiz Laravel ativa, retirando o prefixo de repositório `sistema_hae/`. Envie também a migration cujo registro foi conferido. Os assets públicos e o pacote `vendor` da versão ativa continuam adequados.
+2. Recompile o cache das views com um Cron Job temporário no cPanel. Confirme a raiz ativa, substitua `REVISAO` pelos 12 caracteres do diretório em uso e prepare o log privado com modo 0600. Use `*/15 * * * *` no agendamento e o comando abaixo no campo separado. `view:cache` limpa a compilação anterior como parte da recompilação. Esta revisão requer apenas cache de views. O comando chama o Artisan diretamente porque o manifesto do executor `ops/cron.php` valida a assinatura exata do esquema de 04/12, anterior à nova coluna. [Cron Jobs no cPanel](https://docs.cpanel.net/cpanel/advanced/cron-jobs/), [Caminho do PHP na HostGator](https://suporte.hostgator.com.br/hc/pt-br/articles/30812660878867-Quais-s%C3%A3o-os-caminhos-para-a-execu%C3%A7%C3%A3o-de-comandos-em-um-Cron-Job).
+
+```sh
+(cd '/home1/fatec347/hae_admin/releases/REVISAO' && /opt/cpanel/ea-php83/root/usr/bin/php artisan migrate:status --no-interaction && /opt/cpanel/ea-php83/root/usr/bin/php artisan view:cache --no-interaction && echo 'Cache de views concluído') >> '/home1/fatec347/hae_admin/controle/cron-parecer-views.log' 2>&1
+```
+
+3. Confira o status da migration e a conclusão da compilação no log. Remova o Cron Job temporário. Se o PHP web usar OPcache sem revalidação de timestamps, aplique o mecanismo já adotado para invalidar apenas a HAE.
+4. Na cópia isolada, aprove um relatório com parecer e outro sem. Confira decisão, autor, data, texto e ID no detalhe e tente repetir a primeira aprovação. Confira o bloqueio com perfil professor, a leitura de um relatório antigo, a orientação de correção e a decisão sobre proposta de HAE. Cadastre e edite um professor com senha de seis caracteres e teste cinco caracteres e confirmação diferente. Na montagem definitiva faça consultas com cada perfil e valide as operações de escrita apenas com registros autorizados para teste.
+5. Se houver regressão, suspenda escritas e restaure pelo Gerenciador de Arquivos as versões anteriores dos arquivos substituídos. Mantenha `parecer` e sua linha em `migrations`, além do arquivo de migration da atualização, para preservar os eventos registrados e manter o esquema rastreável. Recompile as views da aplicação restaurada e verifique login, detalhe e fila da Direção antes de liberar acesso. A cópia do banco serve como ponto de recuperação para avaliação separada caso haja perda de dados.

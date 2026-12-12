@@ -2,7 +2,7 @@
 
 ## Contas e sessões
 
-O login usa e-mail, senha e perfil. O limitador aplica cinco tentativas por minuto por e-mail/IP e vinte por IP. Em falha, a resposta é genérica. A aplicação regenera a sessão no login e a invalida no logout. A direção pode cadastrar professores e trocar suas senhas. A política de doze caracteres se aplica a credenciais novas. O bootstrap de direção mantém contas preexistentes, inclusive se o papel for diferente. O gestor deve verificar privadamente eventuais credenciais históricas expostas, trocá-las individualmente e revogar as sessões afetadas.
+O login usa e-mail, senha e perfil. O limitador aplica cinco tentativas por minuto por e-mail/IP e vinte por IP. Em falha, a resposta é genérica. A aplicação regenera a sessão no login e a invalida no logout. A direção pode cadastrar professores e trocar suas senhas. A política de seis caracteres se aplica a senhas novas de usuários. O bootstrap de direção mantém contas preexistentes, inclusive se o papel for diferente. O gestor deve verificar privadamente eventuais credenciais históricas expostas, trocá-las individualmente e revogar as sessões afetadas.
 
 Preserve `APP_KEY`, o nome do cookie, o prefixo do cache e a configuração vigente do driver durante o upgrade. A aplicação mantém `SESSION_SERIALIZATION=php` para ler sessões anteriores. Uma migração para JSON exigiria programar nova autenticação. O cache da aplicação restringe a desserialização de objetos. Em HTTPS, utilize cookie seguro, HttpOnly, SameSite Lax e caminho compatível com a montagem. Os formulários Blade usam o middleware web e tokens CSRF. Conserve a limitação de acesso ao arquivo de ambiente, aos caches e às sessões.
 

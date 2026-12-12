@@ -13,6 +13,7 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Env;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
@@ -223,13 +224,87 @@ class AtualizacaoFinalTest extends TestCase
         $this->assertDatabaseHas('relatorio_resultados', ['campo' => 'oficinas', 'realizado' => 3]);
         $this->assertNull($arquivo->fresh()->deleted_at);
         $this->conferirHoras();
-        $this->actingAs($this->direcao)->post(route('relatorio.aprovar', $rel), ['versao' => $versao])->assertSessionHasErrors('relatorio');
-        $this->post(route('relatorio.aprovar', $rel), ['versao' => $rel->eventos()->max('id')])->assertSessionHas('sucesso');
+        $aprovacao = route('relatorio.aprovar', $rel);
+        $detalhe = route('hae.show', $hae);
+        $historico = $rel->eventos()->get()->toArray();
+        $parecer = "Entrega aprovada.\nResultados apresentados em <em>destaque</em>.";
+        $instante = $this->freezeSecond();
+        $this->actingAs($this->direcao)->get($detalhe)->assertSee('Parecer da Direção (opcional)');
+        $this->post($aprovacao, ['versao' => $versao, 'parecer' => $parecer])->assertSessionHasErrors('relatorio');
+        $dadosAprovacao = ['versao' => $rel->eventos()->max('id'), 'parecer' => $parecer];
+        $this->from($detalhe)->post($aprovacao, $dadosAprovacao)->assertSessionHas('sucesso');
+        $this->post($aprovacao, array_replace($dadosAprovacao, ['parecer' => 'Outra decisão']))->assertUnprocessable();
         $this->assertSame('finalizada', $hae->fresh()->status);
+        $this->assertSame(Relatorio::STATUS_APROVADO, $rel->fresh()->status);
         $this->assertSame('Sim', $hae->fresh()->entregaFinal());
         $this->assertSame(['envio', 'correcao', 'reenvio', 'aprovacao'], $rel->eventos()->pluck('acao')->all());
-        $this->assertDatabaseHas('relatorio_eventos', ['acao' => 'correcao', 'user_id' => $this->direcao->id, 'orientacao' => 'Detalhar o resultado.']);
+        $this->assertSame($historico, $rel->eventos()->limit(3)->get()->toArray());
+        $this->assertDatabaseHas('relatorio_eventos', [
+            'relatorio_id' => $rel->id,
+            'acao' => 'aprovacao',
+            'user_id' => $this->direcao->id,
+            'parecer' => $parecer,
+            'orientacao' => null,
+            'created_at' => $instante->toDateTimeString(),
+        ]);
+        $this->actingAs($this->autor)->get($detalhe)->assertOk()
+            ->assertSee('Histórico do relatório #'.$rel->id)
+            ->assertSee('Relatório aprovado')
+            ->assertSee($this->direcao->name)
+            ->assertSee($instante->format('d/m/Y H:i'))
+            ->assertSee($parecer)
+            ->assertDontSee($parecer, false);
+        $this->actingAs(User::factory()->create())->get($detalhe)->assertForbidden();
         $this->conferirHoras();
+    }
+
+    public function test_parecer_de_aprovacao_e_opcional_e_valida_tipo_tamanho_e_permissao(): void
+    {
+        $hae = $this->hae(Haes::STATUS_RELATORIO_ENVIADO);
+        $relatorio = $this->relatorio($hae, Relatorio::STATUS_ENVIADO);
+        $detalhe = route('hae.show', $hae);
+        $aprovacao = route('relatorio.aprovar', $relatorio);
+
+        $this->actingAs($this->autor)->get($detalhe)->assertOk()->assertDontSee('Parecer da Direção (opcional)');
+        $this->post($aprovacao, ['parecer' => 'Parecer sem autorização'])->assertForbidden();
+        $this->actingAs($this->direcao)->from($detalhe)
+            ->post($aprovacao, ['parecer' => ['inválido']])->assertSessionHasErrors(['parecer' => 'O parecer deve ser um texto.']);
+        $this->get($detalhe)->assertOk()->assertSee('O parecer deve ser um texto.');
+        $this->post($aprovacao, ['parecer' => str_repeat('á', 10001)])
+            ->assertSessionHasErrors(['parecer' => 'O parecer deve conter no máximo 10000 caracteres.']);
+        $this->assertDatabaseCount('relatorio_eventos', 0);
+        $this->assertSame(Relatorio::STATUS_ENVIADO, $relatorio->fresh()->status);
+        $this->assertSame(Haes::STATUS_RELATORIO_ENVIADO, $hae->fresh()->status);
+
+        $this->post($aprovacao)->assertSessionHas('sucesso');
+        $this->assertDatabaseHas('relatorio_eventos', [
+            'relatorio_id' => $relatorio->id, 'acao' => 'aprovacao', 'user_id' => $this->direcao->id, 'parecer' => null,
+        ]);
+    }
+
+    public function test_relatorio_antigo_aprovado_continua_visivel_sem_inventar_historico(): void
+    {
+        $hae = $this->hae(Haes::STATUS_FINALIZADA);
+        $relatorio = $this->relatorio($hae, Relatorio::STATUS_APROVADO);
+
+        $this->actingAs($this->direcao)->get(route('hae.show', $hae))
+            ->assertOk()->assertSee($relatorio->titulo)->assertSee('Finalizada')->assertDontSee('Histórico do relatório');
+        $this->post(route('relatorio.aprovar', $relatorio), ['parecer' => 'Registro retroativo'])->assertUnprocessable();
+        $this->assertDatabaseCount('relatorio_eventos', 0);
+        $this->assertSame(Relatorio::STATUS_APROVADO, $relatorio->fresh()->status);
+    }
+
+    public function test_falha_ao_finalizar_hae_reverte_aprovacao_e_parecer(): void
+    {
+        $hae = $this->hae(Haes::STATUS_RELATORIO_ENVIADO);
+        $relatorio = $this->relatorio($hae, Relatorio::STATUS_ENVIADO);
+        Haes::updated(fn () => throw new \RuntimeException('Falha simulada ao finalizar a HAE.'));
+
+        $this->actingAs($this->direcao)->post(route('relatorio.aprovar', $relatorio), ['parecer' => 'Entrega aprovada.'])
+            ->assertServerError();
+        $this->assertSame(Haes::STATUS_RELATORIO_ENVIADO, $hae->fresh()->status);
+        $this->assertSame(Relatorio::STATUS_ENVIADO, $relatorio->fresh()->status);
+        $this->assertDatabaseCount('relatorio_eventos', 0);
     }
 
     public function test_substituicao_explicita_arquiva_metadados_e_mantem_documento_fisico(): void
@@ -385,10 +460,10 @@ class AtualizacaoFinalTest extends TestCase
         $this->assertTrue($hae->relatores()->whereKey($this->autor->id)->exists());
     }
 
-    public function test_bootstrap_repetido_preserva_papel_e_senha_e_novas_credenciais_exigem_doze_caracteres(): void
+    public function test_bootstrap_preserva_conta_existente_e_aceita_exatamente_seis_caracteres_para_nova_conta(): void
     {
         $env = Env::getRepository();
-        $valores = ['SEED_DIRECAO_EMAIL' => $this->autor->email, 'SEED_DIRECAO_PASSWORD' => 'apenas-no-teste-123'];
+        $valores = ['SEED_DIRECAO_EMAIL' => $this->autor->email, 'SEED_DIRECAO_PASSWORD' => 'abc123'];
         $senha = $this->autor->password;
         try {
             foreach ($valores as $chave => $valor) {
@@ -397,14 +472,55 @@ class AtualizacaoFinalTest extends TestCase
             $this->seed(DatabaseSeeder::class);
             $this->assertSame('professor', $this->autor->fresh()->role);
             $this->assertSame($senha, $this->autor->fresh()->password);
+
+            $email = 'direcao-nova@example.test';
+            $env->set('SEED_DIRECAO_EMAIL', $email);
+            $env->set('SEED_DIRECAO_PASSWORD', 'abc12');
+            $this->seed(DatabaseSeeder::class);
+            $this->assertDatabaseMissing('users', ['email' => $email]);
+            $env->set('SEED_DIRECAO_PASSWORD', 'abc123');
+            $this->seed(DatabaseSeeder::class);
+            $novaDirecao = User::where('email', $email)->firstOrFail();
+            $this->assertSame(User::ROLE_DIRECAO, $novaDirecao->role);
+            $this->assertTrue(Hash::check('abc123', $novaDirecao->password));
         } finally {
             foreach (array_keys($valores) as $chave) {
                 $env->clear($chave);
             }
         }
-        $this->actingAs($this->direcao)->post(route('direcao.professores.store'), [
-            'name' => 'Professor', 'email' => 'novo@example.test', 'password' => '12345678901', 'password_confirmation' => '12345678901',
-        ])->assertSessionHasErrors('password');
+    }
+
+    public function test_cadastro_e_troca_de_senha_de_professor_exigem_seis_caracteres_e_confirmacao(): void
+    {
+        $this->app->setLocale('pt_BR');
+        $this->actingAs($this->direcao);
+        $cadastro = route('direcao.professores.create');
+        $criar = route('direcao.professores.store');
+        $dados = ['name' => 'Professor', 'email' => 'novo@example.test'];
+        $curta = ['password' => '12345', 'password_confirmation' => '12345'];
+        $mensagem = 'A senha deve conter pelo menos 6 caracteres.';
+
+        $this->get($cadastro)->assertOk()->assertSee('minlength="6"', false);
+        $this->from($cadastro)->post($criar, $dados + $curta)->assertSessionHasErrors(['password' => $mensagem]);
+        $this->get($cadastro)->assertOk()->assertSee($mensagem)->assertDontSee('validation.min.string');
+        $this->post($criar, $dados + ['password' => '123456', 'password_confirmation' => '654321'])
+            ->assertSessionHasErrors(['password' => 'A confirmação da senha não confere.']);
+        $this->post($criar, $dados + ['password' => '123456', 'password_confirmation' => '123456'])->assertSessionHasNoErrors();
+        $professor = User::where('email', $dados['email'])->firstOrFail();
+        $this->assertTrue(Hash::check('123456', $professor->password));
+
+        $edicao = route('direcao.professores.edit', $professor);
+        $atualizar = route('direcao.professores.update', $professor);
+        $this->get($edicao)->assertOk()->assertSee('minlength="6"', false);
+        $this->from($edicao)->put($atualizar, $dados + $curta)->assertSessionHasErrors(['password' => $mensagem]);
+        $this->get($edicao)->assertOk()->assertSee($mensagem);
+        $this->put($atualizar, $dados + ['password' => 'abcdef'])->assertSessionHasErrors('password');
+        $this->put($atualizar, $dados + ['password' => ''])->assertSessionHasNoErrors();
+        $this->assertSame($professor->password, $professor->fresh()->password);
+
+        $this->put($atualizar, $dados + ['password' => 'áéíóúç', 'password_confirmation' => 'áéíóúç'])
+            ->assertSessionHasNoErrors();
+        $this->assertTrue(Hash::check('áéíóúç', $professor->fresh()->password));
     }
 
     public function test_diligencia_recusa_e_acesso_por_curso_ou_atribuicao(): void

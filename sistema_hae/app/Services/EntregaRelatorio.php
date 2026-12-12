@@ -80,9 +80,9 @@ class EntregaRelatorio
         }
     }
 
-    public function avaliar(Relatorio $alvo, int $autor, bool $aprovar, ?string $orientacao, ?int $versao): void
+    public function avaliar(Relatorio $alvo, int $autor, bool $aprovar, ?string $orientacao, ?int $versao, ?string $parecer = null): void
     {
-        DB::transaction(function () use ($alvo, $autor, $aprovar, $orientacao, $versao) {
+        DB::transaction(function () use ($alvo, $autor, $aprovar, $orientacao, $versao, $parecer) {
             $hae = Haes::lockForUpdate()->findOrFail($alvo->hae_id);
             $hae->carregarEntregaParaEscrita();
             $relatorio = $hae->relatorio;
@@ -93,7 +93,7 @@ class EntregaRelatorio
             }
             $relatorio->update(['status' => $aprovar ? Relatorio::STATUS_APROVADO : Relatorio::STATUS_RECUSADO]);
             $this->transicao($hae, $relatorio, $aprovar ? Haes::STATUS_FINALIZADA : Haes::STATUS_EM_EXECUCAO,
-                $aprovar ? 'aprovacao' : 'correcao', $autor, $orientacao);
+                $aprovar ? 'aprovacao' : 'correcao', $autor, $orientacao, $parecer);
         }, 3);
     }
 
@@ -105,11 +105,11 @@ class EntregaRelatorio
         }
     }
 
-    private function transicao(Haes $hae, Relatorio $relatorio, string $destino, string $acao, int $autor, ?string $orientacao = null): void
+    private function transicao(Haes $hae, Relatorio $relatorio, string $destino, string $acao, int $autor, ?string $orientacao = null, ?string $parecer = null): void
     {
         $relatorio->eventos()->create([
             'acao' => $acao, 'user_id' => $autor, 'orientacao' => $orientacao,
-            'estado_anterior' => $hae->status, 'estado_novo' => $destino,
+            'estado_anterior' => $hae->status, 'estado_novo' => $destino, 'parecer' => $parecer,
         ]);
         $hae->update(['status' => $destino]);
     }

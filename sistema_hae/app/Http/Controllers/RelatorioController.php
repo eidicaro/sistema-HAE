@@ -78,8 +78,17 @@ class RelatorioController extends Controller
 
     public function aprovar(Request $request, EntregaRelatorio $entrega, $id)
     {
-        $request->validate(['versao' => ['nullable', 'integer', 'min:0']]);
-        $entrega->avaliar(Relatorio::findOrFail($id), auth()->id(), true, null, $request->input('versao'));
+        $dados = $request->validate([
+            'parecer' => ['bail', 'nullable', 'string', 'max:10000'],
+            'versao' => ['nullable', 'integer', 'min:0'],
+        ], [
+            'parecer.string' => 'O parecer deve ser um texto.',
+            'parecer.max' => 'O parecer deve conter no máximo :max caracteres.',
+        ]);
+        $entrega->avaliar(
+            Relatorio::findOrFail($id), auth()->id(), true, null, $dados['versao'] ?? null,
+            parecer: $dados['parecer'] ?? null,
+        );
 
         return back()->with('sucesso', 'Relatório aprovado!');
     }

@@ -21,9 +21,9 @@ class DatabaseSeeder extends Seeder
             return;
         }
 
-        if (mb_strlen($password) < 12) {
+        if (mb_strlen($password) < User::MIN_PASSWORD_LENGTH) {
             $this->command?->error(
-                'SEED_DIRECAO_PASSWORD deve ter ao menos 12 caracteres.'
+                'SEED_DIRECAO_PASSWORD deve ter ao menos '.User::MIN_PASSWORD_LENGTH.' caracteres.'
             );
 
             return;

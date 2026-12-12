@@ -11,6 +11,13 @@ use Illuminate\Validation\Rules\Password;
 
 class ProfessorController extends Controller
 {
+    private const MENSAGENS_SENHA = [
+        'password.required' => 'Informe a senha.',
+        'password.string' => 'A senha deve ser um texto.',
+        'password.min' => 'A senha deve conter pelo menos :min caracteres.',
+        'password.confirmed' => 'A confirmação da senha não confere.',
+    ];
+
     /**
      * Lista todos os professores.
      */
@@ -52,8 +59,8 @@ class ProfessorController extends Controller
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', Password::min(12), 'confirmed'],
-        ]);
+            'password' => ['required', Password::min(User::MIN_PASSWORD_LENGTH), 'confirmed'],
+        ], self::MENSAGENS_SENHA);
 
         User::create([
             'name' => trim($request->name),
@@ -98,8 +105,8 @@ class ProfessorController extends Controller
                 'max:255',
                 Rule::unique('users')->ignore($professor->id),
             ],
-            'password' => ['nullable', Password::min(12), 'confirmed'],
-        ]);
+            'password' => ['nullable', Password::min(User::MIN_PASSWORD_LENGTH), 'confirmed'],
+        ], self::MENSAGENS_SENHA);
 
         $professor->name = trim($request->name);
         $professor->email = Str::lower(trim($request->email));

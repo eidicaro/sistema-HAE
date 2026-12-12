@@ -31,4 +31,4 @@ Para ensaiar DDL em MySQL 5.7, use `tests/Support/ensaio_historico.php CENARIO P
 
 ## Contas locais
 
-`DatabaseSeeder` cria o primeiro acesso de direção somente quando o e-mail ainda não existe. Senhas novas exigem ao menos doze caracteres. `UsuariosTesteSeeder` é exclusivo de local/testing e fornece exemplos sintéticos para percorrer os perfis. Não inclua contas de exemplo, dumps ou chaves locais em artefatos de publicação.
+`DatabaseSeeder` cria o primeiro acesso de direção somente quando o e-mail ainda não existe. Senhas novas exigem ao menos seis caracteres. `UsuariosTesteSeeder` é exclusivo de local/testing e fornece exemplos sintéticos para percorrer os perfis. Não inclua contas de exemplo, dumps ou chaves locais em artefatos de publicação.

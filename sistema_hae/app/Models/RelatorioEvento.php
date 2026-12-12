@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class RelatorioEvento extends Model
 {
-    protected $fillable = ['acao', 'user_id', 'estado_anterior', 'estado_novo', 'orientacao'];
+    protected $fillable = ['acao', 'user_id', 'estado_anterior', 'estado_novo', 'orientacao', 'parecer'];
 
     public function rotulo(): string
     {

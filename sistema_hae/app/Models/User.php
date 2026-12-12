@@ -10,6 +10,8 @@ use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
+    public const MIN_PASSWORD_LENGTH = 6;
+
     public const ROLE_PROFESSOR = 'professor';
 
     public const ROLE_COORDENADOR = 'coordenador';

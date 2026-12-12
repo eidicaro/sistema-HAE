@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Haes;
+use App\Models\Relatorio;
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
@@ -16,9 +17,14 @@ if (! $app->environment('testing') || config('database.default') !== 'mysql'
     exit(2);
 }
 [, $uri, $userId, $sinal, $acao] = $argv;
-$dados = $acao === 'envio'
-    ? ['titulo' => 'Teste', 'sumario' => 'Teste', 'resultados_texto' => 'Teste']
-    : ['acao' => 'aprovada', 'revisao_proposta' => Haes::findOrFail(basename($uri))->revisaoProposta()];
+$dados = match ($acao) {
+    'envio' => ['titulo' => 'Teste', 'sumario' => 'Teste', 'resultados_texto' => 'Teste'],
+    'aprovacao' => [
+        'parecer' => 'Conferido pela Direção.',
+        'versao' => Relatorio::findOrFail(basename(dirname($uri)))->eventos()->max('id'),
+    ],
+    'decisao' => ['acao' => 'aprovada', 'revisao_proposta' => Haes::findOrFail(basename($uri))->revisaoProposta()],
+};
 Auth::guard('web')->setUser(User::findOrFail($userId));
 $request = Request::create($uri, 'POST', $dados, [], [], ['HTTP_ACCEPT' => 'application/json']);
 touch($sinal);

@@ -98,11 +98,14 @@
                 </section>
 
                 @if($relatorio->eventos->isNotEmpty())
-                    <section class="content-block"><h3>Histórico do relatório</h3>
+                    <section class="content-block"><h3>Histórico do relatório #{{ $relatorio->id }}</h3>
                         @foreach($relatorio->eventos->reverse() as $evento)
                             <article class="timeline-item"><strong>{{ $evento->rotulo() }}</strong>
                                 <small>{{ $evento->created_at?->format('d/m/Y H:i') ?? 'Data não informada' }} · {{ $evento->autor?->name ?? 'Reconciliação técnica' }}</small>
                                 @if($evento->orientacao)<p>{{ $evento->orientacao }}</p>@endif
+                                @if($evento->parecer !== null)
+                                    <p style="white-space: pre-wrap; overflow-wrap: anywhere"><strong>Parecer da Direção</strong> — {{ $evento->parecer }}</p>
+                                @endif
                             </article>
                         @endforeach
                     </section>
@@ -160,7 +163,15 @@
                 <section class="panel">
                     <div class="panel__header"><h3>Avaliar relatório</h3></div>
                     <div class="panel__body"><div class="decision-actions">
-                        <form method="POST" action="{{ route('relatorio.aprovar', $relatorio->id) }}">@csrf<input type="hidden" name="versao" value="{{ $relatorio->eventos->max('id') ?? 0 }}"><button class="button button--success" style="width: 100%">Aprovar relatório</button></form>
+                        <form method="POST" action="{{ route('relatorio.aprovar', $relatorio->id) }}">
+                            @csrf
+                            <input type="hidden" name="versao" value="{{ $relatorio->eventos->max('id') ?? 0 }}">
+                            <div class="field">
+                                <label for="parecer-aprovacao">Parecer da Direção (opcional)</label>
+                                <textarea id="parecer-aprovacao" name="parecer" maxlength="10000">{{ $errors->has('parecer') && is_string(old('parecer')) ? old('parecer') : '' }}</textarea>
+                            </div>
+                            <button class="button button--success" style="width: 100%">Aprovar relatório</button>
+                        </form>
                         <form method="POST" action="{{ route('relatorio.reprovar', $relatorio->id) }}">@csrf<input type="hidden" name="versao" value="{{ $relatorio->eventos->max('id') ?? 0 }}"><div class="field"><label for="orientacao">Orientação para correção (opcional)</label><textarea id="orientacao" name="orientacao" maxlength="10000">{{ old('orientacao') }}</textarea></div><button class="button button--secondary" style="width: 100%">Solicitar correção</button></form>
                     </div></div>
                 </section>

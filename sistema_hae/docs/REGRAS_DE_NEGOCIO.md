@@ -99,7 +99,7 @@ Tipos e subtipos em uso não podem ser excluídos. Eles devem ser desativados pa
 - Em conflito de versão, o professor confere o conteúdo vigente e pode consultar o rascunho separado antes de reabrir a edição. Erros comuns conservam os campos digitados na mesma versão.
 - Reprovação devolve a HAE para `em_execucao` e habilita o reenvio.
 - No reenvio, os quantitativos e anexos omitidos são preservados. Substituir o principal ou marcar um arquivo arquiva o vínculo anterior. O disco mantém os documentos históricos. Cada envio, reenvio, devolução e aprovação registra responsável e hora. A direção pode incluir orientação opcional.
-- Aprovação muda relatório para `aprovado` e HAE para `finalizada` em uma única transação.
+- Aprovação muda relatório para `aprovado` e HAE para `finalizada` e acrescenta um evento em uma única transação. A direção pode registrar parecer de até 10.000 caracteres. A consulta do histórico segue a visibilidade da HAE. Aprovações anteriores à existência de eventos continuam visíveis pelo status do relatório.
 
 ## Exclusões
 
